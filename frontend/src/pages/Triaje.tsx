@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useReducer, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { HojaTriaje } from '../components/HojaTriaje';
+import { ControlesTriaje } from '../components/ControlesTriaje';
+import '../triaje.css';
 import { useDictadoTriaje } from '../hooks/useDictadoTriaje';
 import { useEstacionTriaje } from '../hooks/useEstacionTriaje';
 import { useSonidoTriaje } from '../hooks/useSonidoTriaje';
@@ -15,10 +17,8 @@ import {
   consultaNueva,
   desdeEdicion,
   entrevistaCompleta,
-  etapas,
   guardarCheckpoint,
   leerConsulta,
-  nombresEtapas,
   plazos,
   quitarCheckpoint,
   reductorConsulta,
@@ -27,8 +27,6 @@ import {
 import { descargarInformeTriaje } from '../utils/informeTriaje';
 
 const Estacion = lazy(() => import('../components/uci/EstacionTriaje3D'));
-const control =
-  'rounded-lg border border-slate-400 px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-teal-500 disabled:opacity-50';
 
 export function Triaje() {
   const location = useLocation();
@@ -215,122 +213,81 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
   }
 
   return (
-    <main className="mx-auto max-w-7xl px-4 pb-10 pt-5 sm:px-6">
-      <h1 className="mb-4 text-2xl font-bold">Sala de triaje</h1>
-      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-        <div className="space-y-2">
-          <div className="overflow-hidden rounded-2xl border border-slate-300 dark:border-slate-700">
-            <Suspense
-              fallback={
-                <div className="grid h-72 place-items-center bg-slate-800 text-white" role="status">
-                  Cargando escena…
-                </div>
-              }
-            >
-              <Estacion
-                consulta={consulta}
-                pausa={pausado}
-                ritmo={velocidad}
-                camaraLibre={camaraLibre}
-                voz={voz.voz}
-                ocupado={ocupado}
-              />
-            </Suspense>
-          </div>
-          <div role="group" aria-label="Controles de escena" className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              className={control}
-              aria-pressed={pausado}
-              onClick={() => setPausado(!pausado)}
-            >
-              {pausado ? 'Reanudar' : 'Pausar'}
-            </button>
-            <button
-              type="button"
-              className={control}
-              onClick={() => setVelocidad(velocidad === 1 ? 2 : 1)}
-            >
-              Velocidad {velocidad}×
-            </button>
-            <button
-              type="button"
-              className={control}
-              disabled={!tramo || !relojActivo}
-              onClick={() => dispatch({ tipo: 'omitir' })}
-            >
-              Omitir animación
-            </button>
-            <button
-              type="button"
-              className={control}
-              aria-pressed={camaraLibre}
-              onClick={() => setCamaraLibre(!camaraLibre)}
-            >
-              {camaraLibre ? 'Seguir cámara' : 'Cámara libre'}
-            </button>
-            <button
-              type="button"
-              className={control}
-              aria-pressed={sonido.activo}
-              onClick={sonido.alternar}
-            >
-              {sonido.activo ? 'Silenciar' : 'Activar sonido'}
-            </button>
-            <button type="button" className={control} onClick={nuevo}>
-              Reiniciar consulta
-            </button>
-          </div>
-          <ol aria-label="Etapas" className="flex flex-wrap gap-2 text-xs">
-            {etapas.map((paso) => (
-              <li key={paso} aria-current={paso === etapa ? 'step' : undefined}>
-                {nombresEtapas[paso]}
-              </li>
-            ))}
-          </ol>
-        </div>
-        <HojaTriaje
-          consulta={consulta}
-          dispatch={dispatch}
-          ocupado={ocupado}
-          voz={voz.voz}
-          avisoVoz={voz.aviso}
-          onBuscar={consultar}
-          onRecibir={() =>
-            dispatch({
-              tipo: 'iniciar',
-              id: crypto.randomUUID(),
-              turno: 'T-' + String(Math.floor(Math.random() * 900) + 100),
-            })
+    <main className="cabina-triaje mx-auto min-h-0 w-full max-w-[1600px] flex-1 overflow-hidden p-2 lg:p-4">
+      <h1 className="sr-only">Sala de triaje</h1>
+      <div className="escena-triaje relative min-h-0 overflow-hidden rounded-2xl border border-slate-300 bg-slate-800 dark:border-slate-700">
+        <Suspense
+          fallback={
+            <div className="grid h-full place-items-center text-white" role="status">
+              Cargando escena…
+            </div>
           }
-          onSiguiente={() => dispatch({ tipo: 'siguiente', id: crypto.randomUUID() })}
-          onDictar={() => {
-            if (voz.voz) return voz.detener();
-            voz.dictar(sintomas, {
-              iniciar: () => dispatch({ tipo: 'dictado', fase: 'escuchando' }),
-              texto: (texto) => dispatch({ tipo: 'texto', texto }),
-              terminar: () => dispatch({ tipo: 'dictado', fase: 'transcribiendo' }),
-            });
-          }}
-          onEvaluar={evaluar}
-          onDerivar={derivar}
-          onNuevo={nuevo}
-          onPdf={pdf}
-          onUci={() => {
-            if (idGuardado) navigate(rutaUciDesdeTriaje(idGuardado));
-          }}
-          onRetirar={() => {
-            if (idGuardado && window.confirm('¿Eliminar el registro de evaluación anterior?'))
-              void operacion(
-                async (signal) => {
-                  await retirarRegistro(idGuardado, signal);
-                  if (!signal.aborted) dispatch({ tipo: 'retirado' });
-                },
-                (error) => dispatch({ tipo: 'errorEvaluacion', mensaje: mensaje(error) })
-              );
-          }}
+        >
+          <Estacion
+            consulta={consulta}
+            pausa={pausado}
+            ritmo={velocidad}
+            camaraLibre={camaraLibre}
+            voz={voz.voz}
+            ocupado={ocupado}
+          />
+        </Suspense>
+        <ControlesTriaje
+          etapa={etapa}
+          pausado={pausado}
+          velocidad={velocidad}
+          camaraLibre={camaraLibre}
+          sonido={sonido.activo}
+          omisible={Boolean(tramo && relojActivo)}
+          onPausa={() => setPausado(!pausado)}
+          onVelocidad={() => setVelocidad(velocidad === 1 ? 2 : 1)}
+          onOmitir={() => dispatch({ tipo: 'omitir' })}
+          onCamara={() => setCamaraLibre(!camaraLibre)}
+          onSonido={sonido.alternar}
+          onReiniciar={nuevo}
         />
       </div>
+      <HojaTriaje
+        consulta={consulta}
+        dispatch={dispatch}
+        ocupado={ocupado}
+        voz={voz.voz}
+        avisoVoz={voz.aviso}
+        onBuscar={consultar}
+        onRecibir={() =>
+          dispatch({
+            tipo: 'iniciar',
+            id: crypto.randomUUID(),
+            turno: 'T-' + String(Math.floor(Math.random() * 900) + 100),
+          })
+        }
+        onSiguiente={() => dispatch({ tipo: 'siguiente', id: crypto.randomUUID() })}
+        onDictar={() => {
+          if (voz.voz) return voz.detener();
+          voz.dictar(sintomas, {
+            iniciar: () => dispatch({ tipo: 'dictado', fase: 'escuchando' }),
+            texto: (texto) => dispatch({ tipo: 'texto', texto }),
+            terminar: () => dispatch({ tipo: 'dictado', fase: 'transcribiendo' }),
+          });
+        }}
+        onEvaluar={evaluar}
+        onDerivar={derivar}
+        onNuevo={nuevo}
+        onPdf={pdf}
+        onUci={() => {
+          if (idGuardado) navigate(rutaUciDesdeTriaje(idGuardado));
+        }}
+        onRetirar={() => {
+          if (idGuardado && window.confirm('¿Eliminar el registro de evaluación anterior?'))
+            void operacion(
+              async (signal) => {
+                await retirarRegistro(idGuardado, signal);
+                if (!signal.aborted) dispatch({ tipo: 'retirado' });
+              },
+              (error) => dispatch({ tipo: 'errorEvaluacion', mensaje: mensaje(error) })
+            );
+        }}
+      />
     </main>
   );
 }

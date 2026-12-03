@@ -1,0 +1,67 @@
+.cabina-triaje {
+  display: grid;
+  grid-template-rows: minmax(0, min(42dvh, 48%)) minmax(0, 1fr);
+  gap: 0.55rem;
+}
+.escena-triaje {
+  position: sticky;
+  top: 0;
+}
+.control-escena {
+  position: relative;
+}
+.control-escena[data-tooltip]:is(:hover, :focus-visible)::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.25rem);
+  padding: 0.2rem 0.45rem;
+  border-radius: 0.375rem;
+  background: #020617;
+  color: white;
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 3;
+}
+.contenido-triaje {
+  animation: entrar-triaje 270ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.turno-triaje {
+  animation: entrar-triaje 270ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+@keyframes entrar-triaje {
+  from {
+    opacity: 0;
+    translate: 0.55rem 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@media (min-width: 1024px) {
+  .cabina-triaje {
+    grid-template-columns: minmax(0, 1.72fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 0.8rem;
+  }
+  .escena-triaje {
+    position: relative;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .contenido-triaje,
+  .turno-triaje {
+    animation-name: fundir-triaje;
+  }
+}
+@keyframes fundir-triaje {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

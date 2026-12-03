@@ -76,7 +76,7 @@ export default function EstacionTriaje3D({
   );
   return (
     <div
-      className="relative h-[20rem] bg-slate-800 sm:h-[27rem] xl:h-[30rem]"
+      className="absolute inset-0 bg-slate-800"
       data-escena={cargada ? 'lista' : compatible ? 'cargando' : 'alternativa'}
     >
       <LimiteEscena alternativa={alternativa} alFallar={() => setCompatible(false)}>
@@ -119,7 +119,7 @@ export default function EstacionTriaje3D({
       {!cargada && compatible && (
         <p
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-3 right-3 rounded bg-slate-900/90 px-2 py-1 text-xs text-white"
+          className="pointer-events-none absolute bottom-11 right-3 rounded bg-slate-900/90 px-2 py-1 text-xs text-white"
         >
           Cargando personajes…
         </p>
@@ -130,7 +130,7 @@ export default function EstacionTriaje3D({
       {reducido && (
         <p
           key={consulta.etapa}
-          className="pointer-events-none absolute bottom-3 left-3 rounded bg-slate-900/90 px-2 py-1 text-xs text-white"
+          className="pointer-events-none absolute bottom-11 left-3 rounded bg-slate-900/90 px-2 py-1 text-xs text-white"
         >
           Cámara sin movimiento
         </p>
