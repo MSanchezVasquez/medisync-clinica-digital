@@ -243,7 +243,6 @@ function ConsultaActiva({
   }
 
   const salto = () => dispatch({ tipo: 'omitir', fecha: Date.now() });
-  const [inicioEscena] = useState(Date.now);
   return (
     <main className="mx-auto max-w-7xl px-4 pb-14 pt-6 sm:px-6">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
@@ -269,9 +268,11 @@ function ConsultaActiva({
             >
               <Estacion
                 key={repeticiones}
-                ingreso={etapa === 'espera' ? null : inicioEscena}
-                talla={consulta.paciente?.altura}
-                capturada={sensorEstable}
+                consulta={consulta}
+                pausa={pausado}
+                ritmo={velocidad}
+                camaraLibre={camaraLibre}
+                voz={voz.voz}
               />
             </Suspense>
           </div>
