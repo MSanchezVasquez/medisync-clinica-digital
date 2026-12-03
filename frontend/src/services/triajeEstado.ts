@@ -391,6 +391,10 @@ export function leerConsulta(): Consulta | null {
   }
 }
 
+export function quitarCheckpoint() {
+  try { sessionStorage.removeItem(claveConsulta); } catch { /* Sesión inaccesible. */ }
+}
+
 export function guardarCheckpoint(consulta: Consulta) {
   try {
     if (consulta.etapa === 'espera' || consulta.etapa === 'fin') {

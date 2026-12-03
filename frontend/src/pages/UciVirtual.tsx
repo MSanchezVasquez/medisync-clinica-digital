@@ -377,6 +377,7 @@ function SalaUci({ contexto }: { contexto?: ContextoSala }) {
         >
           <h2 className="text-lg font-semibold">Cama {caso.cama}</h2>
           <p className="mt-1 font-mono text-xs text-slate-600 dark:text-slate-300">
+            {!esSimulacion && 'Paciente hospitalizado · '}
             {caso.dispositivo}
             {esSimulacion && ' · Datos simulados'}
           </p>
