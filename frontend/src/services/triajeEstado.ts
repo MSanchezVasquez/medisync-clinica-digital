@@ -11,6 +11,10 @@ export const etapas = [
   'derivacion',
 ] as const;
 export type Etapa = (typeof etapas)[number] | 'espera' | 'fin';
+export type PaginaTriaje = (typeof etapas)[number];
+export function paginaDe(etapa: Etapa): PaginaTriaje {
+  return etapa === 'espera' ? 'llegada' : etapa === 'fin' ? 'derivacion' : etapa;
+}
 export type Urgencia = 'ALTA' | 'MEDIA' | 'BAJA' | 'NULA';
 export type Evaluacion = {
   urgencia: Urgencia;
@@ -93,6 +97,9 @@ export type Consulta = {
   lecturas: Partial<Record<Sensor, Lectura>>;
   sesionSensor: string;
   medir: boolean;
+  revision: number;
+  snapshots: Partial<Record<PaginaTriaje, SnapshotTriaje>>;
+  escenaRestaurada?: SnapshotTriaje['escena'];
   resultado?: Evaluacion;
   idGuardado?: string;
   errorDni?: string;
@@ -119,6 +126,23 @@ export type Accion =
   | { tipo: 'derivar'; id?: string }
   | { tipo: 'retirado' };
 
+type DatosEtapa = Pick<
+  Consulta,
+  'dni' | 'paciente' | 'sintomas' | 'dictado' | 'lecturas' | 'resultado' | 'medir'
+>;
+export type SnapshotTriaje = {
+  etapa: PaginaTriaje;
+  datos: DatosEtapa;
+  escena: {
+    preset: Etapa;
+    actores: { paciente: string; enfermera: string; espera: 'sentados' };
+    utileria: { sensores: boolean; pulsera: boolean; camilla: boolean; ticket: boolean };
+    monitor: Consulta['lecturas'];
+  };
+};
+
+type Retroceso = { tipo: 'restaurar'; pagina: PaginaTriaje; repetir?: boolean; sesion?: string };
+
 const claveConsulta = 'medisync:triaje:v2';
 export function consultaNueva(): Consulta {
   return {
@@ -133,6 +157,8 @@ export function consultaNueva(): Consulta {
     lecturas: {},
     sesionSensor: '',
     medir: false,
+    revision: 0,
+    snapshots: {},
   };
 }
 
@@ -254,14 +280,137 @@ function avanzar(estado: Consulta, tiempo: number): Consulta {
   return { ...estado, transcurrido: tiempo };
 }
 
-export function reductorConsulta(estado: Consulta, accion: Accion): Consulta {
+export function snapshotDe(estado: Consulta): SnapshotTriaje {
+  const { etapa, dni, paciente, sintomas, dictado, lecturas, resultado, medir } = estado;
+  const pagina = paginaDe(etapa);
+  const posicionPaciente: Record<Etapa, string> = {
+    espera: 'fuera',
+    llegada: 'entrada',
+    identificacion: 'admisión',
+    antropometria: 'balanza',
+    entrevista: 'silla',
+    evaluando: 'silla',
+    resultado: 'silla',
+    derivacion: 'salida de la estación',
+    fin: resultado?.urgencia ?? 'salida',
+  };
+  const sensoresColocados =
+    pagina === 'entrevista' || pagina === 'evaluando' || pagina === 'resultado';
+  return {
+    etapa: pagina,
+    datos: { dni, paciente, sintomas, dictado, lecturas, resultado, medir },
+    escena: {
+      preset: etapa,
+      actores: {
+        paciente: posicionPaciente[etapa],
+        enfermera: ['espera', 'llegada', 'identificacion'].includes(etapa)
+          ? 'admisión'
+          : 'estación',
+        espera: 'sentados',
+      },
+      utileria: {
+        sensores: sensoresColocados,
+        pulsera: Boolean(resultado),
+        camilla: pagina === 'derivacion' && resultado?.urgencia === 'ALTA',
+        ticket: etapa !== 'espera',
+      },
+      monitor: sensoresColocados || pagina === 'derivacion' ? lecturas : {},
+    },
+  };
+}
+
+export function retrocesoDescarta(estado: Consulta, pagina: PaginaTriaje, repetir = false) {
+  const indice = etapas.indexOf(pagina) - Number(repetir);
+  return Boolean(
+    (indice < etapas.indexOf('resultado') && estado.resultado) ||
+    (indice < etapas.indexOf('entrevista') &&
+      listaSensores.some((sensor) => estado.lecturas[sensor]))
+  );
+}
+
+function aplicarEstadoDeEscena(estado: Consulta, snapshot: SnapshotTriaje): Consulta {
+  return { ...estado, revision: estado.revision + 1, escenaRestaurada: snapshot.escena };
+}
+
+function restaurar(estado: Consulta, accion: Retroceso): Consulta {
+  const { pagina, repetir } = accion;
+  const indice = etapas.indexOf(pagina);
+  const actual = etapas.indexOf(paginaDe(estado.etapa));
+  if (indice > actual || (indice === actual && !repetir)) return estado;
+  const datos = repetir ? estado : (estado.snapshots[pagina]?.datos ?? estado);
+  const conservarHasta = indice - Number(repetir);
+  const identificacion = conservarHasta >= 1;
+  const dimensiones = conservarHasta >= 2;
+  const entrevista = conservarHasta >= 3;
+  const evaluacion = conservarHasta >= 4 && pagina === 'resultado' && !repetir;
+  const paginaDestino =
+    pagina === 'llegada' ? 'espera' : pagina === 'resultado' && repetir ? 'evaluando' : pagina;
+  const resultado =
+    evaluacion || (pagina === 'derivacion' && repetir)
+      ? (datos.resultado ?? estado.resultado)
+      : undefined;
+  const restaurado: Consulta = {
+    ...estado,
+    etapa: pagina === 'derivacion' && repetir ? 'resultado' : paginaDestino,
+    dni: identificacion ? datos.dni : '',
+    paciente: identificacion
+      ? {
+          nombreCompleto: datos.paciente.nombreCompleto,
+          edad: datos.paciente.edad,
+          sexo: datos.paciente.sexo,
+          peso: dimensiones ? datos.paciente.peso : undefined,
+          altura: dimensiones ? datos.paciente.altura : undefined,
+        }
+      : { nombreCompleto: '' },
+    medir: dimensiones && pagina !== 'antropometria',
+    sintomas: entrevista ? datos.sintomas : '',
+    dictado: entrevista ? (pagina === 'entrevista' ? 'transcribiendo' : datos.dictado) : 'inactivo',
+    lecturas: entrevista ? datos.lecturas : {},
+    resultado,
+    turno: pagina === 'llegada' ? '' : estado.turno,
+    transcurrido: 0,
+    sesionSensor: pagina === 'entrevista' ? (accion.sesion ?? estado.sesionSensor) : '',
+    errorDni: undefined,
+    errorEvaluacion:
+      paginaDestino === 'evaluando' ? 'Puedes solicitar la evaluación de nuevo.' : undefined,
+    snapshots: Object.fromEntries(
+      Object.entries(estado.snapshots).filter(
+        ([paso]) => etapas.indexOf(paso as PaginaTriaje) < indice
+      )
+    ),
+  };
+  const snapshot = snapshotDe(restaurado);
+  return aplicarEstadoDeEscena(
+    {
+      ...restaurado,
+      snapshots: { ...restaurado.snapshots, [snapshot.etapa]: snapshot },
+    },
+    snapshot
+  );
+}
+
+export function reductorConsulta(estado: Consulta, accion: Accion | Retroceso): Consulta {
+  if (accion.tipo === 'restaurar') return restaurar(estado, accion);
+  const siguiente = reducir(estado, accion);
+  if (accion.tipo === 'reiniciar') return aplicarEstadoDeEscena(siguiente, snapshotDe(siguiente));
+  if (estado.etapa === siguiente.etapa) return siguiente;
+  const previa = snapshotDe(estado);
+  const nueva = snapshotDe(siguiente);
+  return {
+    ...siguiente,
+    escenaRestaurada: undefined,
+    snapshots: { ...siguiente.snapshots, [previa.etapa]: previa, [nueva.etapa]: nueva },
+  };
+}
+
+function reducir(estado: Consulta, accion: Accion): Consulta {
   switch (accion.tipo) {
     case 'iniciar':
       return estado.etapa === 'espera'
         ? { ...cambiar(estado, 'llegada'), id: accion.id, turno: accion.turno }
         : estado;
     case 'reiniciar':
-      return consultaNueva();
+      return { ...consultaNueva(), revision: estado.revision };
     case 'dni':
       return estado.etapa === 'identificacion'
         ? {
@@ -367,7 +516,7 @@ export function leerConsulta(): Consulta | null {
       [...etapas, 'espera', 'fin'].includes(consulta.etapa) &&
       consulta.paciente &&
       consulta.lecturas
-      ? consulta
+      ? { ...consulta, revision: consulta.revision ?? 0, snapshots: consulta.snapshots ?? {} }
       : null;
   } catch {
     return null;
@@ -384,7 +533,7 @@ export function quitarCheckpoint() {
 
 export function guardarCheckpoint(consulta: Consulta) {
   try {
-    if (consulta.etapa === 'espera') return quitarCheckpoint();
+    if (consulta.etapa === 'espera' && !consulta.id) return quitarCheckpoint();
     const transcurrido =
       consulta.etapa === 'antropometria' && consulta.transcurrido >= plazos.antropometria
         ? plazos.antropometria

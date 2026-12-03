@@ -311,7 +311,11 @@ export const Dashboard = () => {
                         Descargar informe
                       </button>
                       <button
-                        onClick={() => navigate('/triaje', { state: { triajeEditar: t } })}
+                        onClick={() =>
+                          navigate('/triaje', {
+                            state: { triajeEditar: t, entrada: crypto.randomUUID() },
+                          })
+                        }
                         className="px-3 py-2 rounded-lg bg-blue-100 hover:bg-blue-200 text-blue-700 text-sm font-semibold cursor-pointer"
                       >
                         Editar

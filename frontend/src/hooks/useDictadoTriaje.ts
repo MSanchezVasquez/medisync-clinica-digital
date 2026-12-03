@@ -25,6 +25,19 @@ export function useDictadoTriaje() {
     instancia.current?.stop();
   }
 
+  function cancelar() {
+    const motor = instancia.current;
+    instancia.current = null;
+    if (motor) {
+      motor.onend = null;
+      motor.onresult = null;
+      motor.onerror = null;
+      motor.abort();
+    }
+    setAviso('');
+    setVoz(false);
+  }
+
   function dictar(
     base: string,
     callbacks: { iniciar: () => void; texto: (texto: string) => void; terminar: () => void }
@@ -84,5 +97,5 @@ export function useDictadoTriaje() {
     []
   );
 
-  return { dictar, detener, voz, aviso };
+  return { dictar, detener, cancelar, voz, aviso };
 }

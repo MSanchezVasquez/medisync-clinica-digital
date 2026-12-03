@@ -5,118 +5,148 @@ import {
   consultaNueva,
   desdeEdicion,
   entrevistaCompleta,
-  faseSensor,
   guardarCheckpoint,
   leerConsulta,
   plazos,
   reductorConsulta,
+  retrocesoDescarta,
 } from '../src/services/triajeEstado.ts';
 
-const fecha = Date.parse('2026-12-03T17:00:00Z');
-const ejemplo = {
-  dni: '00000001',
-  nombreCompleto: 'Paciente de prueba',
-  edad: 35,
-  sexo: 'Femenino',
-  peso: 72.4,
-  altura: 174,
-  temperatura: 38,
-  spo2: 98,
-  frecuenciaCardiaca: 82,
-  sintomasEjemplo: 'Fiebre de 38 grados y malestar general desde ayer',
-};
-const resultado = { urgencia: 'BAJA', especialidad: 'Medicina general', recomendacion: 'Consulta' };
-const omitir = (consulta) => reductorConsulta(consulta, { tipo: 'omitir', fecha });
-const tick = (consulta, tiempo) =>
-  reductorConsulta(consulta, { tipo: 'tick', tiempo, fecha: fecha + tiempo });
+const fecha = '2026-12-03T17:00:00.000Z';
+const id = 'consulta-pruebas';
+const clasificacion = { urgencia: 'ALTA', especialidad: 'Emergencia', recomendacion: 'Revisar.' };
+const aplicar = (consulta, ...acciones) => acciones.reduce(reductorConsulta, consulta);
+const regresar = (consulta, pagina, repetir = false) =>
+  reductorConsulta(consulta, { tipo: 'restaurar', pagina, repetir, sesion: 'nueva-sesion' });
 
-function iniciarEntrevista() {
-  let consulta = consultaNueva('demo', ejemplo.dni);
-  consulta = reductorConsulta(consulta, { tipo: 'iniciar', id: 'prueba', turno: 'T-014' });
-  consulta = omitir(consulta);
-  consulta = reductorConsulta(consulta, { tipo: 'paciente', paciente: ejemplo });
-  consulta = omitir(consulta);
-  return omitir(consulta);
+function entrevista() {
+  return aplicar(
+    consultaNueva(),
+    { tipo: 'iniciar', id, turno: 'T-014' },
+    { tipo: 'omitir' },
+    { tipo: 'dni', dni: '90000001' },
+    { tipo: 'ficha', ficha: { nombreCompleto: 'Paciente QA', edad: 35 } },
+    { tipo: 'siguiente' },
+    { tipo: 'ficha', ficha: { peso: 72.4, altura: 174 } },
+    { tipo: 'medir' },
+    { tipo: 'omitir' },
+    { tipo: 'siguiente', id }
+  );
 }
 
-test('las regiones avanzan por separado y Evaluar exige confirmación y tres valores estables', () => {
-  let consulta = iniciarEntrevista();
-  assert.equal(consulta.etapa, 'entrevista');
-  assert.equal(consulta.dictado, 'escuchando');
-  consulta = tick(consulta, 4000);
-  assert.equal(faseSensor(consulta, 'temperatura'), 'estable');
-  assert.equal(faseSensor(consulta, 'spo2'), 'midiendo');
-  assert.equal(consulta.sintomas, ejemplo.sintomasEjemplo);
-  consulta = reductorConsulta(consulta, { tipo: 'confirmar' });
-  assert.equal(entrevistaCompleta(consulta), false);
-  assert.equal(reductorConsulta(consulta, { tipo: 'evaluar' }), consulta);
-  consulta = tick(consulta, 8200);
-  assert.equal(faseSensor(consulta, 'spo2'), 'estable');
-  assert.equal(entrevistaCompleta(consulta), false);
-  consulta = tick(consulta, 8600);
-  assert.equal(entrevistaCompleta(consulta), true);
-  const { monitor } = capturaDeConsulta(consulta);
-  assert.equal(monitor.timestamp, new Date(fecha + 8600).toISOString());
-  assert.equal(new Set(Object.values(monitor.estables)).size, 3);
-  assert.equal(reductorConsulta(consulta, { tipo: 'evaluar' }).etapa, 'evaluando');
+function completar(consulta = entrevista()) {
+  return aplicar(
+    consulta,
+    { tipo: 'texto', texto: 'Síntomas registrados por el operador.' },
+    { tipo: 'confirmar' },
+    {
+      tipo: 'lecturas',
+      lecturas: {
+        temperatura: { valor: 38, fecha, fuente: 'manual' },
+        spo2: { valor: 98, fecha, fuente: 'sensor' },
+        frecuenciaCardiaca: { valor: 82, fecha, fuente: 'sensor' },
+      },
+    }
+  );
+}
+
+function derivacion() {
+  return aplicar(
+    completar(),
+    { tipo: 'evaluar' },
+    { tipo: 'resultado', resultado: clasificacion },
+    { tipo: 'derivar', id: 'registro-previo' }
+  );
+}
+
+test('Omitir no genera signos y Evaluar exige síntomas confirmados y las tres capturas', () => {
+  const inicio = entrevista();
+  assert.equal(inicio.etapa, 'entrevista');
+  assert.deepEqual(reductorConsulta(inicio, { tipo: 'omitir' }).lecturas, {});
+  assert.equal(reductorConsulta(inicio, { tipo: 'evaluar' }), inicio);
+  const lista = completar(inicio);
+  assert.equal(entrevistaCompleta(lista), true);
+  assert.equal(capturaDeConsulta(lista).monitor.fuentes.temperatura, 'manual');
+  assert.equal(reductorConsulta(lista, { tipo: 'evaluar' }).etapa, 'evaluando');
 });
 
-test('los signos pueden terminar antes del dictado', () => {
-  let consulta = omitir(iniciarEntrevista());
-  assert.equal(faseSensor(consulta, 'frecuenciaCardiaca'), 'estable');
-  assert.equal(entrevistaCompleta(consulta), false);
-  consulta = reductorConsulta(consulta, { tipo: 'confirmar' });
-  assert.equal(entrevistaCompleta(consulta), true);
+test('Atrás desde derivación conserva el id y retira la camilla del estado visual', () => {
+  const inicial = derivacion();
+  assert.equal(inicial.snapshots.derivacion.escena.utileria.camilla, true);
+  const resultado = regresar(inicial, 'resultado');
+  assert.equal(resultado.etapa, 'resultado');
+  assert.equal(resultado.idGuardado, 'registro-previo');
+  assert.equal(resultado.escenaRestaurada.utileria.camilla, false);
+  assert.equal(resultado.resultado.urgencia, 'ALTA');
+  const evaluacion = regresar(resultado, 'evaluando');
+  assert.equal(evaluacion.resultado, undefined);
+  assert.ok(evaluacion.errorEvaluacion);
+  const entrevista = regresar(evaluacion, 'entrevista');
+  assert.equal(entrevista.sintomas, inicial.sintomas);
+  assert.equal(entrevista.dictado, 'transcribiendo');
+  const nueva = aplicar(
+    entrevista,
+    { tipo: 'confirmar' },
+    { tipo: 'evaluar' },
+    { tipo: 'resultado', resultado: { ...clasificacion, urgencia: 'MEDIA' } },
+    { tipo: 'derivar' }
+  );
+  assert.equal(nueva.idGuardado, inicial.idGuardado);
 });
 
-test('cambiar síntomas invalida la clasificación y cambiar DNI descarta la ficha', () => {
-  let consulta = reductorConsulta(omitir(iniciarEntrevista()), { tipo: 'confirmar' });
-  consulta = reductorConsulta(consulta, { tipo: 'evaluar' });
-  consulta = reductorConsulta(consulta, { tipo: 'resultado', resultado });
-  consulta = tick(consulta, plazos.evaluando);
-  consulta = reductorConsulta(consulta, { tipo: 'texto', texto: 'Síntomas corregidos' });
-  assert.equal(consulta.etapa, 'entrevista');
-  assert.equal(consulta.resultado, undefined);
-  assert.equal(entrevistaCompleta(consulta), false);
-  consulta = reductorConsulta(consulta, { tipo: 'dni', dni: '00000002' });
-  assert.equal(consulta.paciente, undefined);
+test('Atrás elimina signos, síntomas y dimensiones según la etapa propietaria', () => {
+  const consulta = derivacion();
+  assert.equal(retrocesoDescarta(consulta, 'antropometria'), true);
+  const peso = regresar(consulta, 'antropometria');
+  assert.equal(peso.paciente.peso, 72.4);
+  assert.equal(peso.medir, false);
+  assert.equal(peso.sintomas, '');
+  assert.deepEqual(peso.lecturas, {});
+  assert.deepEqual(peso.escenaRestaurada.monitor, {});
+  assert.equal(peso.escenaRestaurada.utileria.sensores, false);
+  const datos = regresar(peso, 'identificacion');
+  assert.equal(datos.paciente.nombreCompleto, 'Paciente QA');
+  assert.equal(datos.paciente.peso, undefined);
+  const llegada = regresar(datos, 'llegada');
+  assert.equal(llegada.etapa, 'espera');
+  assert.equal(llegada.dni, '');
+  assert.equal(llegada.escenaRestaurada.preset, 'espera');
+});
+
+test('Repetir entrevista conserva ficha y dimensiones, y asigna otra sesión de sensor', () => {
+  const consulta = regresar(completar(), 'entrevista', true);
+  assert.equal(consulta.paciente.peso, 72.4);
   assert.equal(consulta.sintomas, '');
-  assert.deepEqual(consulta.estables, {});
+  assert.deepEqual(consulta.lecturas, {});
+  assert.equal(consulta.sesionSensor, 'nueva-sesion');
 });
 
-test('una reevaluación conserva el registro al fallar y al recibir NULA permite retirarlo', () => {
-  let consulta = desdeEdicion({ ...ejemplo, id: 'previo', sintomas: 'Caso para revisar' });
-  consulta = reductorConsulta(omitir(consulta), { tipo: 'confirmar' });
-  consulta = reductorConsulta(consulta, { tipo: 'evaluar' });
-  const pendiente = reductorConsulta(consulta, { tipo: 'resultado', resultado, pendiente: true });
-  const fallo = reductorConsulta(pendiente, { tipo: 'falloGuardado', mensaje: 'Sin servicio' });
-  assert.equal(fallo.edicion.id, 'previo');
-  const guardada = reductorConsulta(fallo, { tipo: 'guardado', id: 'previo' });
-  assert.equal(guardada.edicion, undefined);
-  assert.equal(guardada.idGuardado, 'previo');
-  const nula = reductorConsulta(consulta, {
-    tipo: 'resultado',
-    resultado: { ...resultado, urgencia: 'NULA' },
+test('La edición no convierte mediciones históricas de ejemplo en lecturas clínicas', () => {
+  const consulta = derivacion();
+  const antigua = desdeEdicion({
+    id,
+    sintomas: consulta.sintomas,
+    simulado: true,
+    mediciones: capturaDeConsulta(consulta),
   });
-  assert.equal(nula.edicion.id, 'previo');
-  assert.equal(nula.idGuardado, undefined);
+  assert.equal(antigua.etapa, 'entrevista');
+  assert.equal(antigua.idGuardado, id);
+  assert.deepEqual(antigua.lecturas, {});
 });
 
-test('sessionStorage conserva el resultado terminado y reabre una evaluación interrumpida', () => {
+test('Recargar evaluación preserva la página y habilita el reintento', () => {
   const datos = new Map();
   globalThis.sessionStorage = {
-    getItem: (clave) => datos.get(clave),
-    setItem: (clave, valor) => datos.set(clave, valor),
-    removeItem: (clave) => datos.delete(clave),
+    getItem: (key) => datos.get(key),
+    setItem: (key, value) => datos.set(key, value),
+    removeItem: (key) => datos.delete(key),
   };
-  let consulta = reductorConsulta(omitir(iniciarEntrevista()), { tipo: 'confirmar' });
-  consulta = reductorConsulta(consulta, { tipo: 'evaluar' });
+  const consulta = reductorConsulta(completar(), { tipo: 'evaluar' });
   guardarCheckpoint(consulta);
-  assert.equal(leerConsulta().etapa, 'entrevista');
-  consulta = reductorConsulta(consulta, { tipo: 'resultado', resultado });
-  consulta = omitir(consulta);
-  consulta = omitir(reductorConsulta(consulta, { tipo: 'derivar' }));
-  guardarCheckpoint(consulta);
-  assert.equal(leerConsulta().etapa, 'fin');
-  assert.deepEqual(leerConsulta().resultado, resultado);
+  const recargada = leerConsulta();
+  assert.equal(recargada.etapa, 'evaluando');
+  assert.equal(recargada.transcurrido, 0);
+  assert.ok(recargada.errorEvaluacion);
+  assert.equal(recargada.snapshots.entrevista.datos.paciente.peso, 72.4);
+  assert.equal(plazos.entrevista, 7500);
 });

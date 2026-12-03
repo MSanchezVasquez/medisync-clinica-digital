@@ -148,7 +148,8 @@ export function CamaraTriaje({
       desdeFov.current = camara.fov;
       paso.current = clave;
     }
-    const fijo = reducido || etapa === 'espera' || etapa === 'fin';
+    const fijo =
+      reducido || Boolean(consulta.escenaRestaurada) || etapa === 'espera' || etapa === 'fin';
     const avance = fijo
       ? 1
       : suavizar(

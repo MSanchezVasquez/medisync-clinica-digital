@@ -422,6 +422,15 @@ export function HojaTriaje({ consulta, dispatch, ocupado, voz, avisoVoz, ...acci
         className="contenido-triaje min-h-0 flex-1 overflow-y-auto px-4 py-3"
       >
         {contenido}
+        {acciones.onRepetir && (
+          <button
+            type="button"
+            className="mt-3 text-xs font-semibold text-teal-800 underline-offset-2 hover:underline dark:text-teal-200"
+            onClick={acciones.onRepetir}
+          >
+            Borrar y repetir esta etapa
+          </button>
+        )}
       </div>
       <footer className="flex flex-none flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-4 py-2 dark:border-slate-700 dark:bg-slate-900">
         <div className="flex gap-2">

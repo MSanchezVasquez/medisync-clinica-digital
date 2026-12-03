@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useReducer, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useBlocker, useLocation, useNavigate } from 'react-router-dom';
 import { HojaTriaje } from '../components/HojaTriaje';
 import { ControlesTriaje } from '../components/ControlesTriaje';
 import '../triaje.css';
@@ -17,11 +17,15 @@ import {
   consultaNueva,
   desdeEdicion,
   entrevistaCompleta,
+  etapas,
   guardarCheckpoint,
   leerConsulta,
+  paginaDe,
   plazos,
   quitarCheckpoint,
   reductorConsulta,
+  retrocesoDescarta,
+  type PaginaTriaje,
   type Registro,
 } from '../services/triajeEstado';
 import { descargarInformeTriaje } from '../utils/informeTriaje';
@@ -30,14 +34,10 @@ const Estacion = lazy(() => import('../components/uci/EstacionTriaje3D'));
 
 export function Triaje() {
   const location = useLocation();
-  const registro = (location.state as { triajeEditar?: Registro } | null)?.triajeEditar;
-  return (
-    <ConsultaActiva
-      key={registro ? location.key : 'triaje'}
-      registro={registro}
-      claveRuta={location.key}
-    />
-  );
+  const state = location.state as { triajeEditar?: Registro; entrada?: string } | null;
+  const registro = state?.triajeEditar;
+  const entrada = state?.entrada ?? registro?.id ?? 'triaje';
+  return <ConsultaActiva key={entrada} registro={registro} claveRuta={entrada} />;
 }
 
 function abrirConsulta({ registro, claveRuta }: { registro?: Registro; claveRuta: string }) {
@@ -56,14 +56,21 @@ function mensaje(error: unknown) {
       : 'La solicitud no se pudo completar.';
 }
 
+function paginaDeUrl(search: string): PaginaTriaje {
+  const paso = new URLSearchParams(search).get('etapa') as PaginaTriaje | null;
+  return paso && etapas.includes(paso) ? paso : 'llegada';
+}
+
 function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRuta: string }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [consulta, dispatch] = useReducer(reductorConsulta, { registro, claveRuta }, abrirConsulta);
   const [ocupado, setOcupado] = useState(false);
   const [pausado, setPausado] = useState(false);
   const [velocidad, setVelocidad] = useState<1 | 2>(1);
   const [camaraLibre, setCamaraLibre] = useState(false);
   const solicitud = useRef<AbortController | null>(null);
+  const ajustarHistoria = useRef(false);
   const voz = useDictadoTriaje();
   const sonido = useSonidoTriaje(consulta, pausado);
   const estacion = consulta.etapa === 'entrevista' ? consulta.sesionSensor : undefined;
@@ -83,6 +90,45 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
     errorDni,
     errorEvaluacion,
   } = consulta;
+  const pagina = paginaDe(etapa);
+  const indice = etapas.indexOf(pagina);
+  const sinGuardar = indice < etapas.indexOf('derivacion') && Boolean(dni || sintomas || resultado);
+  const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) => {
+    if (nextLocation.pathname !== currentLocation.pathname) return sinGuardar;
+    return (
+      historyAction === 'POP' &&
+      (nextLocation.search !== currentLocation.search ||
+        nextLocation.state !== currentLocation.state)
+    );
+  });
+  useEffect(() => {
+    if (blocker.state !== 'unblocked') return;
+    if (new URLSearchParams(location.search).get('etapa') === pagina) {
+      ajustarHistoria.current = false;
+      return;
+    }
+    const parametros = new URLSearchParams(location.search);
+    const reemplazar = ajustarHistoria.current || !parametros.has('etapa');
+    parametros.set('etapa', pagina);
+    ajustarHistoria.current = false;
+    void navigate(
+      { pathname: '/triaje', search: '?' + parametros.toString() },
+      {
+        replace: reemplazar,
+        state: location.state,
+        preventScrollReset: true,
+      }
+    );
+  }, [blocker.state, location.search, location.state, navigate, pagina]);
+  useEffect(() => {
+    if (!sinGuardar) return;
+    const advertir = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    window.addEventListener('beforeunload', advertir);
+    return () => window.removeEventListener('beforeunload', advertir);
+  }, [sinGuardar]);
   const fijada = etapa === 'antropometria' && consulta.transcurrido >= plazos.antropometria;
   useEffect(
     () => persistir(),
@@ -127,7 +173,7 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
     };
     cuadro = requestAnimationFrame(actualizar);
     return () => cancelAnimationFrame(cuadro);
-  }, [etapa, tramo, relojActivo, pausado, velocidad]);
+  }, [etapa, tramo, relojActivo, pausado, velocidad, consulta.revision]);
 
   async function operacion(
     tarea: (signal: AbortSignal) => Promise<void>,
@@ -179,13 +225,52 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
       (error) => dispatch({ tipo: 'errorEvaluacion', mensaje: mensaje(error) })
     );
   }
-  function nuevo() {
+  function detenerEtapa() {
     solicitud.current?.abort();
     solicitud.current = null;
-    voz.detener();
+    voz.cancelar();
     setOcupado(false);
     setPausado(false);
     setCamaraLibre(false);
+  }
+  function restaurar(destino: PaginaTriaje, repetir = false) {
+    if (
+      retrocesoDescarta(consulta, destino, repetir) &&
+      !window.confirm('Se borrarán los datos posteriores de la consulta. ¿Continuar?')
+    )
+      return false;
+    detenerEtapa();
+    ajustarHistoria.current = true;
+    dispatch({ tipo: 'restaurar', pagina: destino, repetir, sesion: crypto.randomUUID() });
+    return true;
+  }
+  const resolverNavegacion = useEffectEvent(() => {
+    if (blocker.state !== 'blocked') return;
+    if (blocker.location.pathname !== '/triaje') {
+      if (window.confirm('Hay datos sin guardar. ¿Salir del triaje?')) {
+        detenerEtapa();
+        blocker.proceed();
+      } else blocker.reset();
+      return;
+    }
+    const destino = paginaDeUrl(blocker.location.search);
+    const anterior = etapas.indexOf(destino);
+    if (anterior === indice || (anterior < indice && restaurar(destino))) blocker.proceed();
+    else blocker.reset();
+  });
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    const timer = window.setTimeout(() => resolverNavegacion(), 0);
+    return () => window.clearTimeout(timer);
+  }, [blocker.state]);
+  function nuevo() {
+    if (
+      retrocesoDescarta(consulta, 'llegada', true) &&
+      !window.confirm('Se borrarán los datos de esta consulta. ¿Reiniciar?')
+    )
+      return;
+    detenerEtapa();
+    ajustarHistoria.current = true;
     quitarCheckpoint();
     dispatch({ tipo: 'reiniciar' });
     if (registro) navigate('/triaje', { replace: true });
@@ -245,6 +330,7 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
           onCamara={() => setCamaraLibre(!camaraLibre)}
           onSonido={sonido.alternar}
           onReiniciar={nuevo}
+          onEtapa={restaurar}
         />
       </div>
       <HojaTriaje
@@ -254,6 +340,8 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
         voz={voz.voz}
         avisoVoz={voz.aviso}
         onBuscar={consultar}
+        onAtras={indice > 0 ? () => restaurar(etapas[indice - 1]) : undefined}
+        onRepetir={etapa !== 'espera' ? () => restaurar(pagina, true) : undefined}
         onRecibir={() =>
           dispatch({
             tipo: 'iniciar',
