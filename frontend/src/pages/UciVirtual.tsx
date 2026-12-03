@@ -43,7 +43,12 @@ const accionSenal = {
   recuperada: 'Cortar señal',
 };
 
-type ContextoSala = { clave: string; triaje?: ContextoTriaje; practica?: boolean };
+type ContextoSala = {
+  clave: string;
+  triaje?: ContextoTriaje;
+  practica?: boolean;
+  retorno?: string;
+};
 
 type CargaTriaje =
   | { estado: 'cargado'; triaje: ContextoTriaje }
@@ -94,7 +99,12 @@ function UciDePractica() {
   const [contexto] = useState<ContextoSala | null>(() => {
     const ingreso = state?.ingreso ?? leerIngresoUci();
     if (ingreso?.triaje?.mediciones?.monitor?.timestamp) {
-      return { clave: `practica:${ingreso.clave}`, triaje: ingreso.triaje, practica: true };
+      return {
+        clave: `practica:${ingreso.clave}`,
+        triaje: ingreso.triaje,
+        practica: true,
+        retorno: '/triaje',
+      };
     }
     const sesion = leerSesionPractica() ?? state?.sesion;
     if (!esSesionPractica(sesion)) return null;
@@ -291,10 +301,10 @@ function SalaUci({ contexto }: { contexto?: ContextoSala }) {
   return (
     <main className="mx-auto max-w-7xl space-y-5 px-4 py-7 sm:px-6 sm:py-9">
       <Link
-        to={contexto?.practica ? rutaTriajeDePractica : '/dashboard'}
+        to={contexto?.retorno ?? (contexto?.practica ? rutaTriajeDePractica : '/dashboard')}
         className="inline-flex rounded-sm text-sm font-semibold text-teal-700 hover:underline dark:text-teal-300"
       >
-        {contexto?.practica ? '← Volver al triaje de práctica' : '← Volver al panel'}
+        {contexto?.practica ? '← Volver al triaje' : '← Volver al panel'}
       </Link>
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -307,7 +317,7 @@ function SalaUci({ contexto }: { contexto?: ContextoSala }) {
         </div>
         {!contexto && (
           <Link
-            to={rutaTriajeDePractica}
+            to="/triaje"
             className="rounded-lg border border-teal-200 px-3 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50 dark:border-teal-800 dark:text-teal-300 dark:hover:bg-teal-950"
           >
             Empezar desde triaje

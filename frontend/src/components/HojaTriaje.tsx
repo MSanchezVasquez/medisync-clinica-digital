@@ -64,7 +64,9 @@ function Datos({ label, children }: { label: string; children?: ReactNode }) {
       <dt className="text-xs text-slate-600 dark:text-slate-300">{label}</dt>
       <dd className="mt-0.5 break-words font-semibold text-sm">
         {children ?? (
-          <span className="inline-block rounded bg-slate-200 px-2 dark:bg-slate-800">—</span>
+          <span className="inline-block rounded bg-slate-200 px-2 motion-safe:animate-[pulse_2s_ease-in-out_2] dark:bg-slate-800">
+            —
+          </span>
         )}
       </dd>
     </div>
@@ -119,6 +121,8 @@ export function HojaTriaje(props: Props) {
     paciente &&
     consulta.modo === 'real' &&
     (paciente.edad === undefined || !paciente.sexo);
+  const revelarFicha = (desde: number) =>
+    etapa !== 'identificacion' || consulta.transcurrido >= desde || Boolean(edadPendiente);
 
   function completarFicha(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -219,9 +223,11 @@ export function HojaTriaje(props: Props) {
       )}
       <dl className="grid grid-cols-2 gap-2 border-y border-slate-200 py-3 dark:border-slate-700">
         <Datos label="DNI">{paciente?.dni}</Datos>
-        <Datos label="Paciente">{paciente?.nombreCompleto}</Datos>
-        <Datos label="Edad">{paciente?.edad == null ? undefined : paciente.edad + ' años'}</Datos>
-        <Datos label="Sexo">{paciente?.sexo}</Datos>
+        <Datos label="Paciente">{revelarFicha(300) ? paciente?.nombreCompleto : undefined}</Datos>
+        <Datos label="Edad">
+          {revelarFicha(560) && paciente?.edad != null ? paciente.edad + ' años' : undefined}
+        </Datos>
+        <Datos label="Sexo">{revelarFicha(800) ? paciente?.sexo : undefined}</Datos>
       </dl>
       {paciente?.identidadSimulada && (
         <p role="status" className="text-xs font-semibold text-amber-800 dark:text-amber-200">
@@ -277,11 +283,11 @@ export function HojaTriaje(props: Props) {
             </p>
           </div>
           <label className="block text-xs font-semibold" htmlFor="sintomas">
-            Transcripción editable
+            {entrevistar ? 'Transcripción editable' : 'Síntomas registrados'}
           </label>
           <textarea
             id="sintomas"
-            className={campo}
+            className={campo + ' caret-teal-700 dark:caret-teal-300'}
             rows={3}
             maxLength={3000}
             value={consulta.sintomas}

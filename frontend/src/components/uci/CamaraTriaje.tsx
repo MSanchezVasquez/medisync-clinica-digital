@@ -45,7 +45,7 @@ export function CamaraTriaje({
   libre: boolean;
   reducido: boolean;
 }) {
-  const { camera, gl, size } = useThree();
+  const obtenerEscena = useThree((estado) => estado.get);
   const teclas = useRef(new Set<string>());
   const paso = useRef<string | undefined>(undefined);
   const mirada = useRef(new Vector3(0, 1.1, -1.45));
@@ -55,8 +55,9 @@ export function CamaraTriaje({
   const temporal = useRef(new Vector3());
 
   useEffect(() => {
+    const { camera, gl } = obtenerEscena();
     const canvas = gl.domElement;
-    canvas.tabIndex = 0;
+    canvas.setAttribute('tabindex', '0');
     canvas.setAttribute(
       'aria-label',
       'Escena 3D del triaje. En cámara libre usa WASD o flechas para moverte.'
@@ -108,9 +109,9 @@ export function CamaraTriaje({
       canvas.removeEventListener('blur', limpiar);
       window.removeEventListener('blur', limpiar);
     };
-  }, [libre, camera, gl]);
+  }, [libre, obtenerEscena]);
 
-  useFrame((_, delta) => {
+  useFrame(({ camera, size }, delta) => {
     if (libre) {
       paso.current = undefined;
       const v = teclas.current;

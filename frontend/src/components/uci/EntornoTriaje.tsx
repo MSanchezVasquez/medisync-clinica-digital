@@ -39,8 +39,9 @@ export function Caja({
 }
 
 function SondeoAmbiente() {
-  const { scene, gl } = useThree();
+  const obtenerEscena = useThree((estado) => estado.get);
   useEffect(() => {
+    const { scene, gl } = obtenerEscena();
     const entorno = new RoomEnvironment();
     const pmrem = new PMREMGenerator(gl);
     const textura = pmrem.fromScene(entorno, 0.055);
@@ -53,7 +54,7 @@ function SondeoAmbiente() {
       entorno.dispose();
       pmrem.dispose();
     };
-  }, [gl, scene]);
+  }, [obtenerEscena]);
   return null;
 }
 
@@ -189,11 +190,11 @@ export function SalaClinica({ altaCalidad }: { altaCalidad: boolean }) {
     <>
       <color attach="background" args={['#bacbd3']} />
       <fog attach="fog" args={['#bacbd3', 21, 38]} />
-      <SondeoAmbiente />
-      <hemisphereLight args={['#edf9fc', '#5b7276', 1.17]} />
+      {altaCalidad && <SondeoAmbiente />}
+      <hemisphereLight args={['#edf9fc', '#5b7276', altaCalidad ? 0.83 : 1.05]} />
       <directionalLight
         position={[-2.8, 7, 5.5]}
-        intensity={2.35}
+        intensity={altaCalidad ? 1.72 : 2.1}
         color="#fff4df"
         castShadow={altaCalidad}
         shadow-mapSize-width={2048}
@@ -225,7 +226,7 @@ export function SalaClinica({ altaCalidad }: { altaCalidad: boolean }) {
         <group key={x} position={[x, 0, -1.82]}>
           <Caja posicion={[0, 3.12, 0]} tamano={[2.48, 0.11, 0.36]} color="#9daeb3" />
           <Caja posicion={[0, 3.055, 0]} tamano={[2.35, 0.047, 0.24]} color="#e3fbff" luz={0.9} />
-          <pointLight position={[0, 2.96, 0]} args={['#e5f5ff', 6.5, 7, 2]} />
+          <pointLight position={[0, 2.96, 0]} args={['#e5f5ff', 3.1, 7, 2]} />
         </group>
       ))}
       <Caja posicion={[-5.91, 1.9, -4.94]} tamano={[3.45, 2.1, 0.2]} color="#668794" metal={0.18} />

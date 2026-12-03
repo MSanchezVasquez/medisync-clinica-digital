@@ -26,6 +26,14 @@ export type Gesto =
   | 'acostarse'
   | 'empujar_camilla';
 
+function animarRostro(mallas: SkinnedMesh[], parpadeo: number, mandibula: number) {
+  for (const malla of mallas) {
+    if (!malla.morphTargetInfluences) continue;
+    const indice = malla.morphTargetDictionary?.Parpadeo;
+    malla.morphTargetInfluences[indice ?? 0] = indice === undefined ? mandibula : parpadeo;
+  }
+}
+
 export function PersonajeTriaje({
   posicion,
   giro = 0,
@@ -105,11 +113,7 @@ export function PersonajeTriaje({
     const tiempo = clock.elapsedTime + fase * 2;
     const parpadeo = Math.max(0, 1 - Math.abs((tiempo % 4.9) - 0.21) * 12);
     const mandibula = voz ? Math.abs(Math.sin(tiempo * 13) * 0.74 + 0.14) : 0;
-    for (const malla of personaje.mallas) {
-      if (!malla.morphTargetInfluences) continue;
-      const indice = malla.morphTargetDictionary?.Parpadeo;
-      malla.morphTargetInfluences[indice ?? 0] = indice === undefined ? mandibula : parpadeo;
-    }
+    animarRostro(personaje.mallas, parpadeo, mandibula);
     const cabeza = personaje.escena.getObjectByName('cabeza');
     if (cabeza && postura) cabeza.rotation.x += MathUtils.clamp(postura, -0.2, 0.2);
   });

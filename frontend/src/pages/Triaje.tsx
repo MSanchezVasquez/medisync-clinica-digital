@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useEffectEvent, useReducer, useRef, useState
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { HojaTriaje } from '../components/HojaTriaje';
 import { useDictadoTriaje } from '../hooks/useDictadoTriaje';
+import { useSonidoTriaje } from '../hooks/useSonidoTriaje';
 import { rutaUciDePractica } from '../services/flujoTriajeUci';
 import {
   evaluarConsulta,
@@ -45,10 +46,11 @@ export function Triaje() {
 
   return (
     <ConsultaActiva
-      key={registro?.id ?? (modo || 'triaje') + dni}
+      key={registro ? location.key : (modo || 'triaje') + dni}
       modo={modo}
       dni={dni}
       registro={registro}
+      claveRuta={location.key}
     />
   );
 }
@@ -57,14 +59,18 @@ function consultaInicial({
   modo,
   dni,
   registro,
+  claveRuta,
 }: {
   modo?: Modo;
   dni: string;
   registro?: Registro;
+  claveRuta: string;
 }) {
   const guardada = leerConsulta();
-  if (registro)
-    return guardada?.id === 'edicion-' + registro.id ? guardada : desdeEdicion(registro);
+  if (registro) {
+    const edicion = desdeEdicion(registro, claveRuta);
+    return guardada?.id === edicion.id ? guardada : edicion;
+  }
   if (guardada && (!modo || guardada.modo === modo) && (!dni || guardada.dni === dni))
     return guardada;
   return consultaNueva(modo ?? 'real', dni);
@@ -82,15 +88,17 @@ function ConsultaActiva({
   modo,
   dni,
   registro,
+  claveRuta,
 }: {
   modo?: Modo;
   dni: string;
   registro?: Registro;
+  claveRuta: string;
 }) {
   const navigate = useNavigate();
   const [consulta, dispatch] = useReducer(
     reductorConsulta,
-    { modo, dni, registro },
+    { modo, dni, registro, claveRuta },
     consultaInicial
   );
   const [ocupado, setOcupado] = useState(false);
@@ -102,6 +110,7 @@ function ConsultaActiva({
   const escenaRef = useRef<HTMLDivElement>(null);
   const reloj = useRef(consulta.transcurrido);
   const voz = useDictadoTriaje();
+  const sonido = useSonidoTriaje(consulta, pausado);
 
   const persistir = useEffectEvent(() => guardarCheckpoint(consulta));
   const fichaLista = Boolean(
@@ -140,7 +149,7 @@ function ConsultaActiva({
     reloj.current = publicado;
     const actualizar = (ahora: number) => {
       if (previo !== undefined)
-        reloj.current = Math.min(tramo, reloj.current + Math.min(100, ahora - previo) * velocidad);
+        reloj.current = Math.min(tramo, reloj.current + Math.min(250, ahora - previo) * velocidad);
       previo = ahora;
       if (reloj.current - publicado >= 50 || reloj.current >= tramo) {
         publicado = reloj.current;
@@ -170,10 +179,14 @@ function ConsultaActiva({
     }
   }
 
-  function iniciar() {
+  function nuevaLlegada() {
     const id = crypto.randomUUID();
     const turno = 'T-' + String(Math.floor(Math.random() * 900) + 100);
-    dispatch({ tipo: 'iniciar', id, turno });
+    return { tipo: 'iniciar', id, turno } as const;
+  }
+
+  function iniciar() {
+    dispatch(nuevaLlegada());
   }
 
   function consultar() {
@@ -214,11 +227,17 @@ function ConsultaActiva({
   function nuevo(repetir = false) {
     if (ocupado) return;
     voz.detener();
-    dispatch({ tipo: 'reiniciar', modo: consulta.modo, dni: repetir ? consulta.dni : '' });
+    const dniInicial = repetir ? consulta.dni : '';
+    if (registro) {
+      const nueva = consultaNueva(consulta.modo, dniInicial);
+      guardarCheckpoint(repetir ? reductorConsulta(nueva, nuevaLlegada()) : nueva);
+      navigate('/triaje', { replace: true, state: null });
+      return;
+    }
+    dispatch({ tipo: 'reiniciar', modo: consulta.modo, dni: dniInicial });
     setPausado(false);
     setCamaraLibre(false);
     setRepeticiones((actual) => actual + 1);
-    if (registro) navigate('/triaje', { replace: true, state: null });
     if (repetir) iniciar();
   }
 
@@ -322,6 +341,14 @@ function ConsultaActiva({
               onClick={() => setCamaraLibre(!camaraLibre)}
             >
               {camaraLibre ? 'Seguir cámara' : 'Cámara libre'}
+            </button>
+            <button
+              type="button"
+              className={control}
+              aria-pressed={sonido.activo}
+              onClick={sonido.alternar}
+            >
+              Sonido {sonido.activo ? 'activado' : 'silenciado'}
             </button>
           </div>
           <ol

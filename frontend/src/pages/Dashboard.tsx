@@ -30,7 +30,8 @@ export const Dashboard = () => {
   const [estadoIA, setEstadoIA] = useState<'Comprobando' | 'Activo' | 'No disponible'>(
     'Comprobando'
   );
-  const [consulta] = useState(leerConsulta);
+  const [checkpoint] = useState(leerConsulta);
+  const consulta = checkpoint?.etapa === 'fin' ? null : checkpoint;
 
   const cargar = useCallback(async () => {
     const token = localStorage.getItem('medisync_token');

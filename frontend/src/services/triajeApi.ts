@@ -30,15 +30,28 @@ export async function identificar(consulta: Consulta, signal: AbortSignal): Prom
   if (typeof datos?.nombreCompleto !== 'string' || !datos.nombreCompleto.trim()) {
     throw new Error('La consulta de DNI no devolvió un nombre válido.');
   }
+  const identidadSimulada =
+    datos.simulado === true || datos.nombreCompleto.startsWith('PACIENTE REGISTRADO DNI ');
+  const semilla = Number(consulta.dni);
   return {
     ...medicionesSimuladas(consulta.dni),
     dni: consulta.dni,
     nombreCompleto: datos.nombreCompleto,
     edad:
-      Number.isInteger(datos.edad) && datos.edad >= 0 && datos.edad <= 120 ? datos.edad : undefined,
-    sexo: typeof datos.sexo === 'string' ? datos.sexo : undefined,
-    identidadSimulada:
-      datos.simulado === true || datos.nombreCompleto.startsWith('PACIENTE REGISTRADO DNI '),
+      Number.isInteger(datos.edad) && datos.edad >= 0 && datos.edad <= 120
+        ? datos.edad
+        : identidadSimulada
+          ? 24 + (semilla % 53)
+          : undefined,
+    sexo:
+      typeof datos.sexo === 'string' && datos.sexo.trim()
+        ? datos.sexo
+        : identidadSimulada
+          ? semilla % 2
+            ? 'Femenino'
+            : 'Masculino'
+          : undefined,
+    identidadSimulada,
   };
 }
 

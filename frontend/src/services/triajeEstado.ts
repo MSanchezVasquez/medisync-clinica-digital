@@ -65,16 +65,16 @@ export const plazos = {
 } as const;
 export const sensores = {
   temperatura: {
-    colocacion: 180,
-    medicion: 850,
+    colocacion: 930,
+    medicion: 1490,
     estable: 3100,
     unidad: '°C',
     etiqueta: 'Temperatura',
   },
-  spo2: { colocacion: 340, medicion: 1450, estable: 8050, unidad: '%', etiqueta: 'SpO₂' },
+  spo2: { colocacion: 1530, medicion: 2280, estable: 8050, unidad: '%', etiqueta: 'SpO₂' },
   frecuenciaCardiaca: {
-    colocacion: 340,
-    medicion: 1850,
+    colocacion: 1530,
+    medicion: 2720,
     estable: 8500,
     unidad: 'bpm',
     etiqueta: 'Pulso',
@@ -152,12 +152,12 @@ export function medicionesSimuladas(dni: string, guardado?: Registro) {
   };
 }
 
-export function desdeEdicion(registro: Registro): Consulta {
+export function desdeEdicion(registro: Registro, claveRuta = ''): Consulta {
   const dni = registro.dni ?? '';
   return {
     ...consultaNueva('real', dni),
     etapa: 'entrevista',
-    id: 'edicion-' + registro.id,
+    id: 'edicion-' + registro.id + (claveRuta ? '-' + claveRuta : ''),
     turno: 'Reevaluación',
     edicion: registro,
     sintomas: registro.sintomas,
@@ -354,9 +354,8 @@ export function reductorConsulta(estado: Consulta, accion: Accion): Consulta {
               ? cambiarEtapa(estado, 'resultado')
               : estado),
             resultado: accion.resultado,
-            idGuardado: accion.id,
+            idGuardado: accion.id ?? estado.idGuardado,
             guardadoPendiente: accion.pendiente,
-            edicion: accion.resultado.urgencia === 'NULA' ? estado.edicion : undefined,
           }
         : estado;
     case 'errorEvaluacion':
@@ -408,7 +407,7 @@ export function quitarCheckpoint() {
 
 export function guardarCheckpoint(consulta: Consulta) {
   try {
-    if (consulta.etapa === 'espera' || consulta.etapa === 'fin') {
+    if (consulta.etapa === 'espera') {
       sessionStorage.removeItem(claveConsulta);
       return;
     }
