@@ -127,3 +127,9 @@ Sin `IOT_API_URL`, el simulador usa su destino desplegado. Para preparar la evid
 3. **Extracción RPA:** Ejecuta el comando `npx tsx rpa-bot/bot_reporte.ts` para presenciar la automatización del navegador completando credenciales y descargando informes clínicos.
 
 ---
+# Configuración de Gemini
+
+Copia backend/.env.example a backend/.env y configura GEMINI_API_KEY en el archivo local. GEMINI_MODEL permite elegir el modelo disponible para tu proyecto y AI_TIMEOUT_MS controla el tiempo máximo de espera. Las variables del proceso tienen prioridad sobre el archivo local.
+
+GET /api/estado-ia comprueba el modelo en Gemini y responde con su estado y el motivo del fallo. La evaluación solicita JSON estructurado y registra códigos del proveedor sin guardar la clave ni imprimir la respuesta original. La clave local se mantiene fuera de Git.
+

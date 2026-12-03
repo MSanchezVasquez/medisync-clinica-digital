@@ -1,5 +1,5 @@
 import { type Request, type Response } from "express";
-import { AiService, ErrorIA } from "../ai/aiService.js";
+import { AiService, ErrorIA, motivoIa } from "../ai/aiService.js";
 import { listarPrompts } from "../ai/promptLibrary.js";
 import {
   consultarPacientePractica,
@@ -8,37 +8,31 @@ import {
 import { TECNICAS_PROMPT, type TecnicaPrompt } from "../ai/types.js";
 import { contextoMediciones } from "../ai/contextoMediciones.js";
 
-const apiKey = process.env.GEMINI_API_KEY?.trim() || "";
-const aiService = new AiService(apiKey);
+const aiService = new AiService();
 
 function responderErrorIa(res: Response, error: unknown) {
   const errorSeguro =
     error instanceof ErrorIA
       ? error
       : new ErrorIA("CONEXION", 500, "No se pudo procesar el pre-triaje.");
-  console.error(`Error IA [${errorSeguro.codigo}]: ${errorSeguro.message}`);
+  console.error('Error IA:', errorSeguro.codigo, errorSeguro.proveedor ?? errorSeguro.message);
   res
     .status(errorSeguro.status)
-    .json({ error: errorSeguro.message, codigo: errorSeguro.codigo });
+    .json({ error: errorSeguro.message, codigo: errorSeguro.codigo,
+      ...(errorSeguro.codigo !== 'ENTRADA' && { motivo: motivoIa(errorSeguro) }),
+      ...(errorSeguro.proveedor && { proveedor: errorSeguro.proveedor }),
+    });
 }
 
 export const estadoIa = async (_req: Request, res: Response): Promise<void> => {
-  if (!apiKey) {
-    res.status(503).json({ activo: false });
-    return;
-  }
-  try {
-    const respuesta = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models",
-      {
-        headers: { "x-goog-api-key": apiKey },
-      },
-    );
-    res.status(respuesta.ok ? 200 : 503).json({ activo: respuesta.ok });
-  } catch {
-    res.status(503).json({ activo: false });
-  }
+  const estado = await aiService.estado();
+  res.status(estado.activo ? 200 : 503).json(estado);
 };
+
+export async function comprobarIaAlArrancar() {
+  const estado = await aiService.estado();
+  if (estado.activo) console.info('Estado Gemini: activo');
+}
 
 export const obtenerPrompts = (_req: Request, res: Response): void => {
   res.json(listarPrompts());

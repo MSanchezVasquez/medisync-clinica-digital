@@ -30,6 +30,7 @@ export const Dashboard = () => {
   const [estadoIA, setEstadoIA] = useState<'Comprobando' | 'Activo' | 'No disponible'>(
     'Comprobando'
   );
+  const [motivoIA, setMotivoIA] = useState<string>();
   const [checkpoint] = useState(leerConsulta);
   const consulta = checkpoint?.etapa === 'fin' ? null : checkpoint;
 
@@ -90,8 +91,15 @@ export const Dashboard = () => {
   useEffect(() => {
     const tareaInicial = window.setTimeout(() => void cargar(), 0);
     fetch(`${API}/estado-ia`)
-      .then((r) => setEstadoIA(r.ok ? 'Activo' : 'No disponible'))
-      .catch(() => setEstadoIA('No disponible'));
+      .then(async (r) => {
+        const datos = await r.json();
+        setEstadoIA(datos.estado === 'activo' || datos.activo ? 'Activo' : 'No disponible');
+        setMotivoIA(typeof datos.motivo === 'string' ? datos.motivo : undefined);
+      })
+      .catch(() => {
+        setEstadoIA('No disponible');
+        setMotivoIA('red');
+      });
     return () => window.clearTimeout(tareaInicial);
   }, [cargar]);
 
@@ -165,6 +173,20 @@ export const Dashboard = () => {
           >
             {estadoIA}
           </p>
+          {motivoIA && (
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+              {(
+                {
+                  sin_clave: 'Falta configurar la clave de Gemini.',
+                  clave_invalida: 'Gemini rechazó el acceso.',
+                  modelo_no_disponible: 'El modelo no está disponible.',
+                  cuota_excedida: 'Se alcanzó la cuota de Gemini.',
+                  red: 'No se pudo conectar con Gemini.',
+                  respuesta_invalida: 'Gemini devolvió una respuesta inválida.',
+                } as Record<string, string>
+              )[motivoIA] ?? 'Gemini no está disponible.'}
+            </p>
+          )}
         </div>
       </div>
 
