@@ -59,6 +59,7 @@ export const plazos = {
   identificacion: 3400,
   antropometria: 5500,
   entrevista: 8600,
+  evaluando: 2200,
   resultado: 2500,
   derivacion: 4900,
 } as const;
@@ -257,6 +258,10 @@ function avanzar(estado: Consulta, tiempo: number, fecha: number): Consulta {
         autoDictado: cantidad < palabras.length,
       };
     }
+    case 'evaluando':
+      return estado.resultado && tiempo >= plazos.evaluando
+        ? cambiarEtapa(siguiente, 'resultado')
+        : siguiente;
     case 'derivacion':
       return tiempo >= plazos.derivacion ? cambiarEtapa(estado, 'fin') : siguiente;
     default:
@@ -345,7 +350,9 @@ export function reductorConsulta(estado: Consulta, accion: Accion): Consulta {
     case 'resultado':
       return estado.etapa === 'evaluando'
         ? {
-            ...cambiarEtapa(estado, 'resultado'),
+            ...(estado.transcurrido >= plazos.evaluando
+              ? cambiarEtapa(estado, 'resultado')
+              : estado),
             resultado: accion.resultado,
             idGuardado: accion.id,
             guardadoPendiente: accion.pendiente,
@@ -392,7 +399,11 @@ export function leerConsulta(): Consulta | null {
 }
 
 export function quitarCheckpoint() {
-  try { sessionStorage.removeItem(claveConsulta); } catch { /* Sesión inaccesible. */ }
+  try {
+    sessionStorage.removeItem(claveConsulta);
+  } catch {
+    /* Sesión inaccesible. */
+  }
 }
 
 export function guardarCheckpoint(consulta: Consulta) {
@@ -401,7 +412,12 @@ export function guardarCheckpoint(consulta: Consulta) {
       sessionStorage.removeItem(claveConsulta);
       return;
     }
-    const etapa = consulta.etapa === 'evaluando' ? 'entrevista' : consulta.etapa;
+    const etapa =
+      consulta.etapa === 'evaluando'
+        ? consulta.resultado
+          ? 'resultado'
+          : 'entrevista'
+        : consulta.etapa;
     sessionStorage.setItem(
       claveConsulta,
       JSON.stringify({

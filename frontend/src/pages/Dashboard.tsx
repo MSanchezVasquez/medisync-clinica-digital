@@ -131,7 +131,10 @@ export const Dashboard = () => {
           <p className="text-sm text-slate-500 mt-1">Resumen operativo e historial de pacientes.</p>
         </div>
         <button
-          onClick={() => { quitarCheckpoint(); navigate('/triaje'); }}
+          onClick={() => {
+            quitarCheckpoint();
+            navigate('/triaje');
+          }}
           className="bg-linear-to-r from-teal-600 to-cyan-600 text-white font-semibold px-5 py-3 rounded-xl shadow-lg cursor-pointer"
         >
           Nueva consulta
@@ -167,18 +170,28 @@ export const Dashboard = () => {
       <section aria-labelledby="sala-triaje" className={tarjeta}>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h3 id="sala-triaje" className="text-xl font-bold">Sala de triaje</h3>
+            <h3 id="sala-triaje" className="text-xl font-bold">
+              Sala de triaje
+            </h3>
             <p role="status" className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-              {consulta ? 'Paciente en curso — ' + nombresEtapas[consulta.etapa] : 'Sin paciente en curso'}
+              {consulta
+                ? 'Paciente en curso — ' + nombresEtapas[consulta.etapa]
+                : 'Sin paciente en curso'}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             {consulta && (
-              <Link to="/triaje" className="rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-600">
+              <Link
+                to="/triaje"
+                className="rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-600"
+              >
                 Continuar consulta
               </Link>
             )}
-            <Link to="/uci-virtual" className="rounded-lg border border-teal-600 px-3 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50 dark:text-teal-100 dark:hover:bg-teal-950">
+            <Link
+              to="/uci-virtual"
+              className="rounded-lg border border-teal-600 px-3 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50 dark:text-teal-100 dark:hover:bg-teal-950"
+            >
               Entrar a la UCI virtual
             </Link>
           </div>

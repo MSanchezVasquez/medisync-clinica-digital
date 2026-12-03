@@ -1,11 +1,13 @@
 import { Suspense } from 'react';
 import { Canvas } from '@react-three/fiber';
+import { useReducedMotion } from 'framer-motion';
 import { ACESFilmicToneMapping, PCFSoftShadowMap } from 'three';
 import type { Consulta } from '../../services/triajeEstado';
+import { CamaraTriaje } from './CamaraTriaje';
+import { CoreografiaTriaje } from './CoreografiaTriaje';
 import { EfectosTriaje } from './EfectosTriaje';
 import { MonitorTriaje, SalaClinica } from './EntornoTriaje';
 import { LimiteEscena } from './LimiteEscena';
-import { PersonajeTriaje } from './PersonajeTriaje';
 
 type Props = {
   consulta: Consulta;
@@ -13,9 +15,18 @@ type Props = {
   ritmo: number;
   camaraLibre: boolean;
   voz: boolean;
+  ocupado: boolean;
 };
 
-export default function EstacionTriaje3D({ consulta, pausa, ritmo }: Props) {
+export default function EstacionTriaje3D({
+  consulta,
+  pausa,
+  ritmo,
+  camaraLibre,
+  voz,
+  ocupado,
+}: Props) {
+  const reducido = Boolean(useReducedMotion());
   const alternativa = (
     <p
       role="status"
@@ -36,48 +47,29 @@ export default function EstacionTriaje3D({ consulta, pausa, ritmo }: Props) {
           fallback={alternativa}
         >
           <SalaClinica altaCalidad />
+          <CamaraTriaje consulta={consulta} libre={camaraLibre} reducido={reducido} />
           <Suspense fallback={null}>
-            <PersonajeTriaje posicion={[-3.44, 0, -1.6]} giro={0.18} pausa={pausa} ritmo={ritmo} />
-            <PersonajeTriaje
-              posicion={[-7.05, -0.4, -3.07]}
-              gesto="sentado"
-              giro={0.13}
-              fase={0.3}
-              uniforme="#894d50"
-              piel="#b78966"
+            <CoreografiaTriaje
+              consulta={consulta}
+              voz={voz}
               pausa={pausa}
+              ritmo={ritmo}
+              reducido={reducido}
+              ocupado={ocupado}
             />
-            <PersonajeTriaje
-              posicion={[-6.25, -0.4, -3.01]}
-              gesto="sentado"
-              giro={-0.14}
-              fase={1.57}
-              uniforme="#846840"
-              pausa={pausa}
-            />
-            <PersonajeTriaje
-              posicion={[-5.44, -0.4, -3.11]}
-              gesto="sentado"
-              giro={0.3}
-              fase={2.07}
-              uniforme="#53567a"
-              piel="#955f51"
-              pausa={pausa}
-            />
-            {consulta.etapa !== 'espera' && (
-              <PersonajeTriaje
-                posicion={[-5.6, 0, 0.6]}
-                giro={0.34}
-                uniforme="#524686"
-                pausa={pausa}
-                ritmo={ritmo}
-              />
-            )}
           </Suspense>
-          <MonitorTriaje consulta={consulta} pausa={pausa} />
+          <MonitorTriaje consulta={consulta} pausa={pausa || reducido} />
           <EfectosTriaje calidad />
         </Canvas>
       </LimiteEscena>
+      {reducido && (
+        <p
+          key={consulta.etapa}
+          className="pointer-events-none absolute bottom-3 left-3 rounded bg-slate-900/90 px-2 py-1 text-xs text-white"
+        >
+          Cámara sin movimiento
+        </p>
+      )}
     </div>
   );
 }

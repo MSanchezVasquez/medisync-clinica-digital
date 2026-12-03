@@ -12,6 +12,7 @@ import {
 import {
   consultaNueva,
   desdeEdicion,
+  entrevistaCompleta,
   etapas,
   guardarCheckpoint,
   guardarIngresoUci,
@@ -187,7 +188,8 @@ function ConsultaActiva({
   }
 
   function evaluar() {
-    if (solicitud.current) return;
+    if (solicitud.current || consulta.etapa !== 'entrevista' || !entrevistaCompleta(consulta))
+      return;
     dispatch({ tipo: 'evaluar' });
     void operacion(
       async (signal) => {
@@ -273,6 +275,7 @@ function ConsultaActiva({
                 ritmo={velocidad}
                 camaraLibre={camaraLibre}
                 voz={voz.voz}
+                ocupado={ocupado}
               />
             </Suspense>
           </div>

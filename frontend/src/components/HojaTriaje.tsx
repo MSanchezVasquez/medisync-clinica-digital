@@ -423,7 +423,7 @@ export function HojaTriaje(props: Props) {
           <div className="mt-2 h-2 w-3/4 rounded bg-teal-300 motion-safe:animate-pulse dark:bg-teal-700" />
         </div>
       )}
-      {resultado && contexto && (
+      {etapa !== 'evaluando' && resultado && contexto && (
         <div
           id="resultado-triaje"
           tabIndex={-1}
