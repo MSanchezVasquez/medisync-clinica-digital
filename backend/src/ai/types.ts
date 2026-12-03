@@ -7,6 +7,7 @@ export type DiagnosticoIA = {
   urgencia: Urgencia;
   especialidad: string;
   recomendacion: string;
+  motivo?: string;
 };
 
 export type PromptDefinition = {

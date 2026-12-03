@@ -6,6 +6,7 @@ import {
   evaluarCasoPractica,
 } from "../ai/practicaTriaje.js";
 import { TECNICAS_PROMPT, type TecnicaPrompt } from "../ai/types.js";
+import { contextoMediciones } from "../ai/contextoMediciones.js";
 
 const apiKey = process.env.GEMINI_API_KEY?.trim() || "";
 const aiService = new AiService(apiKey);
@@ -74,7 +75,7 @@ export const evaluarIa = async (req: Request, res: Response): Promise<void> => {
   }
   try {
     const tecnica = tecnicaSolicitada as TecnicaPrompt;
-    const respuesta = await aiService.evaluar(req.body.sintomas, tecnica);
+    const respuesta = await aiService.evaluar(req.body.sintomas, tecnica, contextoMediciones(req.body.contexto));
     res.json({
       ...respuesta,
       tecnica,

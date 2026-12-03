@@ -39,6 +39,9 @@ model Triaje {
   edad          Int?
   peso          Float?
   altura        Float?
+  sexo          String?
+  mediciones    Json?
+  simulado      Boolean  @default(false)
   telefono      String?  // Opcional para triajes web; presente en los de WhatsApp
   sintomas      String   @db.Text
   urgencia      String

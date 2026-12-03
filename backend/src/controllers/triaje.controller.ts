@@ -1,6 +1,28 @@
 import { type Request, type Response } from 'express';
 import { notificarAgenteNoCode } from '../services/nocode.service.js';
 import { prisma } from '../lib/prisma.js';
+import { Prisma } from '@prisma/client';
+
+function capturaIngreso(valor: unknown): Prisma.InputJsonObject | undefined {
+  if (!valor || typeof valor !== 'object') return;
+  const entrada = valor as { peso?: number; altura?: number; monitor?: Record<string, unknown> };
+  const monitor = entrada.monitor;
+  if (typeof entrada.peso !== 'number' || !Number.isFinite(entrada.peso) ||
+      typeof entrada.altura !== 'number' || !Number.isFinite(entrada.altura) || !monitor) return;
+  const { frecuenciaCardiaca, temperatura, spo2, timestamp, estables } = monitor;
+  if (typeof frecuenciaCardiaca !== 'number' || !Number.isFinite(frecuenciaCardiaca) ||
+      typeof temperatura !== 'number' || !Number.isFinite(temperatura) ||
+      typeof spo2 !== 'number' || !Number.isFinite(spo2) ||
+      typeof timestamp !== 'string' || !Number.isFinite(Date.parse(timestamp))) return;
+  const horas: Record<string, string> = {};
+  if (estables && typeof estables === 'object') {
+    const datos = estables as Record<string, unknown>;
+    for (const id of ['frecuenciaCardiaca', 'temperatura', 'spo2']) {
+      if (typeof datos[id] === 'string' && Number.isFinite(Date.parse(datos[id]))) horas[id] = datos[id];
+    }
+  }
+  return { peso: entrada.peso, altura: entrada.altura, monitor: { frecuenciaCardiaca, temperatura, spo2, timestamp, estables: horas } };
+}
 
 export const obtenerDashboard = async (
   _req: Request,
@@ -92,14 +114,19 @@ export const crearTriaje = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
+  const consultaId = typeof req.body?.consultaId === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(req.body.consultaId)
+    ? req.body.consultaId : undefined;
+  const usuario = req.usuario;
   try {
-    const usuario = (req as any).usuario;
     const {
       nombreCompleto,
       dni,
       edad,
       peso,
       altura,
+      sexo,
+      mediciones,
+      simulado,
       telefono,
       sintomas,
       urgencia,
@@ -114,13 +141,23 @@ export const crearTriaje = async (
       return;
     }
 
+    const captura = capturaIngreso(mediciones);
+    if (mediciones != null && !captura) {
+      res.status(400).json({ error: 'La captura de ingreso contiene datos inválidos.' });
+      return;
+    }
+
     const nuevoTriaje = await prisma.triaje.create({
       data: {
+        ...(consultaId ? { id: consultaId } : {}),
         nombreCompleto: nombreCompleto?.trim() || null,
         dni: dni?.trim() || null,
-        edad: edad ? Number(edad) : null,
+        edad: edad == null || edad === '' ? null : Number(edad),
         peso: peso ? Number(peso) : null,
         altura: altura ? Number(altura) : null,
+        sexo: typeof sexo === 'string' ? sexo.trim() || null : null,
+        ...(captura ? { mediciones: captura } : {}),
+        simulado: simulado === true,
         telefono: telefono?.trim() || null,
         sintomas: sintomas.trim(),
         urgencia: String(urgencia).toUpperCase(),
@@ -143,6 +180,13 @@ export const crearTriaje = async (
 
     res.status(201).json(nuevoTriaje);
   } catch (error) {
+    if (consultaId && error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      const existente = await prisma.triaje.findFirst({ where: { id: consultaId, medicoId: usuario?.id ?? null } });
+      if (existente) {
+        res.json(existente);
+        return;
+      }
+    }
     console.error('Error al crear triaje:', error);
     res.status(500).json({ error: 'Error interno al registrar el triaje.' });
   }
@@ -160,6 +204,9 @@ export const actualizarTriaje = async (
       edad,
       peso,
       altura,
+      sexo,
+      mediciones,
+      simulado,
       telefono,
       sintomas,
       urgencia,
@@ -173,14 +220,23 @@ export const actualizarTriaje = async (
       return;
     }
 
+    const captura = capturaIngreso(mediciones);
+    if (mediciones != null && !captura) {
+      res.status(400).json({ error: 'La captura de ingreso contiene datos inválidos.' });
+      return;
+    }
+
     const triajeActualizado = await prisma.triaje.update({
       where: { id },
       data: {
         nombreCompleto: nombreCompleto ? String(nombreCompleto).trim() : null,
         dni: dni ? String(dni).trim() : null,
-        edad: edad ? Number(edad) : null,
+        edad: edad == null || edad === '' ? null : Number(edad),
         peso: peso ? Number(peso) : null,
         altura: altura ? Number(altura) : null,
+        ...(typeof sexo === 'string' ? { sexo: sexo.trim() || null } : {}),
+        ...(captura ? { mediciones: captura } : {}),
+        ...(typeof simulado === 'boolean' ? { simulado } : {}),
         telefono: telefono ? String(telefono).trim() : null,
         sintomas: sintomas ? String(sintomas).trim() : existe.sintomas,
         urgencia: urgencia ? String(urgencia).toUpperCase() : existe.urgencia,

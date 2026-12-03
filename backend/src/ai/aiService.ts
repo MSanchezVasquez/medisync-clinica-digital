@@ -35,7 +35,8 @@ export const parsearRespuestaIA = (texto: string): DiagnosticoIA => {
   if (!URGENCIAS.includes(candidato.urgencia as Urgencia) || typeof candidato.especialidad !== "string" || !candidato.especialidad.trim() || typeof candidato.recomendacion !== "string" || !candidato.recomendacion.trim()) {
     throw new ErrorIA("RESPUESTA_INVALIDA", 502, "La respuesta del modelo no contiene todos los campos esperados.");
   }
-  return { urgencia: candidato.urgencia as Urgencia, especialidad: candidato.especialidad.trim(), recomendacion: candidato.recomendacion.trim() };
+  const motivo = typeof candidato.motivo === 'string' ? candidato.motivo.trim() : '';
+  return { urgencia: candidato.urgencia as Urgencia, especialidad: candidato.especialidad.trim(), recomendacion: candidato.recomendacion.trim(), ...(motivo ? { motivo } : {}) };
 };
 
 export const normalizarErrorProveedor = (error: unknown): ErrorIA => {

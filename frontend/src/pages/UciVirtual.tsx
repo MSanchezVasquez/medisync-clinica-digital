@@ -22,6 +22,7 @@ import {
   rutaTriajeDePractica,
   type ContextoTriaje,
 } from '../services/flujoTriajeUci';
+import { leerIngresoUci } from '../services/triajeEstado';
 
 const casos = [
   { cama: 4, titulo: 'Monitoreo IoT', dispositivo: 'DISP-UCI-04' },
@@ -91,6 +92,10 @@ export default function UciVirtual() {
 function UciDePractica() {
   const { state } = useLocation();
   const [contexto] = useState<ContextoSala | null>(() => {
+    const ingreso = state?.ingreso ?? leerIngresoUci();
+    if (ingreso?.triaje?.mediciones?.monitor?.timestamp) {
+      return { clave: `practica:${ingreso.clave}`, triaje: ingreso.triaje, practica: true };
+    }
     const sesion = leerSesionPractica() ?? state?.sesion;
     if (!esSesionPractica(sesion)) return null;
 

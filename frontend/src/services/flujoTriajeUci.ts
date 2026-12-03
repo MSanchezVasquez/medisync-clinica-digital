@@ -4,7 +4,7 @@ import { API } from './api';
 export type CapturaMonitor = Pick<
   LecturaIoT,
   'frecuenciaCardiaca' | 'temperatura' | 'spo2' | 'timestamp'
->;
+> & { estables?: Partial<Record<'frecuenciaCardiaca' | 'temperatura' | 'spo2', string>> };
 
 export type MedicionesIngreso = {
   peso: number;
@@ -39,6 +39,7 @@ export type EvaluacionPractica = {
   urgencia: 'ALTA' | 'MEDIA' | 'BAJA' | 'NULA';
   especialidad: string;
   recomendacion: string;
+  motivo?: string;
   origen: 'gemini' | 'ejemplo';
 };
 
@@ -49,7 +50,7 @@ export type SesionTriajePractica = {
   evaluacion?: EvaluacionPractica;
 };
 
-export const rutaTriajeDePractica = '/triaje?practica=uci';
+export const rutaTriajeDePractica = '/triaje?modo=demo';
 export const rutaUciDePractica = '/uci-virtual?practica=triaje';
 
 export const duracionLlegada = 1100;

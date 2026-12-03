@@ -91,6 +91,6 @@ export const consultarDni = async (
         ? 'MOISES SANCHEZ VASQUEZ'
         : `PACIENTE REGISTRADO DNI ${dni}`;
 
-    res.json({ nombreCompleto: nombreSimulado });
+    res.json({ nombreCompleto: nombreSimulado, simulado: true });
   }
 };
