@@ -1,6 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { PMREMGenerator, SRGBColorSpace, type CanvasTexture } from 'three';
+import {
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  PMREMGenerator,
+  SRGBColorSpace,
+  type CanvasTexture,
+} from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   faseSensor,
@@ -11,6 +17,20 @@ import {
 } from '../../services/triajeEstado';
 
 type Punto = [number, number, number];
+const filtroPantalla = {
+  colorSpace: SRGBColorSpace,
+  generateMipmaps: true,
+  minFilter: LinearMipmapLinearFilter,
+  magFilter: LinearFilter,
+  anisotropy: 8,
+};
+function crearPantalla() {
+  const pantalla = document.createElement('canvas');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  pantalla.width = Math.ceil(1024 * dpr);
+  pantalla.height = Math.ceil(512 * dpr);
+  return pantalla;
+}
 export function Caja({
   posicion,
   tamano,
@@ -71,12 +91,14 @@ export function Rotulo({
   ancho?: number;
   color?: string;
 }) {
-  const canvas = useMemo(() => {
-    const cara = document.createElement('canvas');
-    cara.width = 896;
-    cara.height = 228;
-    const contexto = cara.getContext('2d');
-    if (contexto) {
+  const [canvas] = useState(crearPantalla);
+  const textura = useRef<CanvasTexture>(null);
+  useEffect(() => {
+    let vigente = true;
+    void document.fonts.ready.then(() => {
+      const contexto = canvas.getContext('2d');
+      if (!vigente || !contexto) return;
+      contexto.setTransform(canvas.width / 896, 0, 0, canvas.height / 228, 0, 0);
       contexto.fillStyle = color;
       contexto.fillRect(0, 0, 896, 228);
       contexto.fillStyle = '#92f6e6';
@@ -89,14 +111,17 @@ export function Rotulo({
         contexto.font = '38px system-ui';
         contexto.fillText(detalle, 46, 176, 802);
       }
-    }
-    return cara;
-  }, [titulo, detalle, color]);
+      if (textura.current) textura.current.needsUpdate = true;
+    });
+    return () => {
+      vigente = false;
+    };
+  }, [canvas, titulo, detalle, color]);
   return (
     <mesh position={posicion}>
       <planeGeometry args={[ancho, ancho * 0.254]} />
-      <meshBasicMaterial toneMapped={false}>
-        <canvasTexture attach="map" args={[canvas]} colorSpace={SRGBColorSpace} />
+      <meshBasicMaterial toneMapped={false} polygonOffset polygonOffsetFactor={-1}>
+        <canvasTexture ref={textura} attach="map" args={[canvas]} {...filtroPantalla} />
       </meshBasicMaterial>
     </mesh>
   );
@@ -104,20 +129,25 @@ export function Rotulo({
 
 export function MonitorTriaje({ consulta, pausa }: { consulta: Consulta; pausa: boolean }) {
   const texture = useRef<CanvasTexture>(null);
-  const [canvas] = useState(() => {
-    const c = document.createElement('canvas');
-    c.width = 768;
-    c.height = 460;
-    return c;
-  });
+  const [canvas] = useState(crearPantalla);
+  const fuentesListas = useRef(false);
+  useEffect(() => {
+    void document.fonts.ready.then(() => {
+      fuentesListas.current = true;
+    });
+  }, []);
   const anterior = useRef(-1);
+  const ultimas = useRef(consulta.lecturas);
   useFrame(({ clock }) => {
+    if (!fuentesListas.current) return;
     const tiempo = pausa ? consulta.transcurrido / 1000 : clock.elapsedTime;
-    const cuadro = Math.round(tiempo * 28);
-    if (cuadro === anterior.current) return;
+    const cuadro = Math.round(tiempo * 18);
+    if (cuadro === anterior.current && ultimas.current === consulta.lecturas) return;
     anterior.current = cuadro;
+    ultimas.current = consulta.lecturas;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+    ctx.setTransform(canvas.width / 768, 0, 0, canvas.height / 460, 0, 0);
     ctx.fillStyle = '#061b25';
     ctx.fillRect(0, 0, 768, 460);
     ctx.fillStyle = '#123745';
@@ -177,7 +207,7 @@ export function MonitorTriaje({ consulta, pausa }: { consulta: Consulta; pausa: 
       <mesh position={[0, 0, 0.051]}>
         <planeGeometry args={[0.95, 0.57]} />
         <meshBasicMaterial toneMapped={false}>
-          <canvasTexture ref={texture} attach="map" args={[canvas]} colorSpace={SRGBColorSpace} />
+          <canvasTexture ref={texture} attach="map" args={[canvas]} {...filtroPantalla} />
         </meshBasicMaterial>
       </mesh>
       <Caja posicion={[0, -0.41, 0]} tamano={[0.08, 0.28, 0.09]} color="#748c93" metal={0.4} />
@@ -205,7 +235,7 @@ export function SalaClinica({ altaCalidad }: { altaCalidad: boolean }) {
         shadow-camera-bottom={-8}
         shadow-normalBias={0.029}
         shadow-bias={-0.00014}
-        shadow-radius={4}
+        shadow-radius={2}
       />
       <mesh position={[0, -0.065, -1]} receiveShadow>
         <boxGeometry args={[17, 0.13, 10]} />

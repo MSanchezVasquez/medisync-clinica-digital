@@ -1,7 +1,7 @@
-import { Suspense, useRef, useState } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useReducedMotion } from 'framer-motion';
-import { ACESFilmicToneMapping, PCFShadowMap } from 'three';
+import { NeutralToneMapping, PCFShadowMap, SRGBColorSpace, type PerspectiveCamera } from 'three';
 import { nombresEtapas, type Consulta } from '../../services/triajeEstado';
 import { CamaraTriaje } from './CamaraTriaje';
 import { CoreografiaTriaje } from './CoreografiaTriaje';
@@ -18,8 +18,18 @@ type Props = {
   ocupado: boolean;
 };
 
-function AjustarCalidad({ bajar, movil }: { bajar: () => void; movil: boolean }) {
-  const muestra = useRef({ cuadros: 0, segundos: 0, calentamiento: 0, lentas: 0 });
+type Calidad = 'completa' | 'básica' | 'crítica';
+
+function AjustarCalidad({
+  calidad,
+  limite,
+  cambiar,
+}: {
+  calidad: Calidad;
+  limite: Calidad;
+  cambiar: (calidad: Calidad) => void;
+}) {
+  const muestra = useRef({ cuadros: 0, segundos: 0, calentamiento: 0, lentas: 0, buenas: 0 });
   useFrame((_, delta) => {
     if (document.hidden || delta >= 1) return;
     const actual = muestra.current;
@@ -28,11 +38,43 @@ function AjustarCalidad({ bajar, movil }: { bajar: () => void; movil: boolean })
     actual.cuadros++;
     actual.segundos += delta;
     if (actual.segundos < 0.9) return;
-    actual.lentas = actual.cuadros / actual.segundos < (movil ? 28 : 47) ? actual.lentas + 1 : 0;
+    const fps = actual.cuadros / actual.segundos;
+    actual.lentas = fps < (calidad === 'completa' ? 38 : 15) ? actual.lentas + 1 : 0;
+    actual.buenas = fps >= 50 ? actual.buenas + 1 : 0;
     actual.cuadros = 0;
     actual.segundos = 0;
-    if (actual.lentas >= 2) bajar();
+    if (actual.lentas >= 3 || actual.buenas >= 6) {
+      if (actual.lentas >= 3 && calidad !== 'crítica')
+        cambiar(calidad === 'completa' ? 'básica' : 'crítica');
+      if (actual.buenas >= 6 && calidad !== limite)
+        cambiar(calidad === 'crítica' ? 'básica' : limite);
+      actual.lentas = 0;
+      actual.buenas = 0;
+    }
   });
+  return null;
+}
+
+function AjustarLienzo({ dpr }: { dpr: number }) {
+  const obtenerEscena = useThree((estado) => estado.get);
+  useEffect(() => {
+    const { gl, camera } = obtenerEscena();
+    const marco = gl.domElement.parentElement;
+    if (!marco) return;
+    const actualizar = () => {
+      const ancho = Math.max(1, marco.clientWidth);
+      const alto = Math.max(1, marco.clientHeight);
+      gl.setPixelRatio(dpr);
+      gl.setSize(ancho, alto, false);
+      const perspectiva = camera as PerspectiveCamera;
+      perspectiva.aspect = ancho / alto;
+      perspectiva.updateProjectionMatrix();
+    };
+    const observador = new ResizeObserver(actualizar);
+    observador.observe(marco);
+    actualizar();
+    return () => observador.disconnect();
+  }, [dpr, obtenerEscena]);
   return null;
 }
 
@@ -57,7 +99,11 @@ export default function EstacionTriaje3D({
 }: Props) {
   const reducido = Boolean(useReducedMotion());
   const [movil] = useState(() => window.matchMedia('(pointer: coarse)').matches);
-  const [calidad, setCalidad] = useState(!movil);
+  const [limite, setLimite] = useState<Calidad>(movil ? 'básica' : 'completa');
+  const [calidad, setCalidad] = useState<Calidad>(limite);
+  const dprBase = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = calidad === 'crítica' ? Math.min(dprBase, 1.25) : dprBase;
+  const alta = calidad === 'completa';
   const [cargada, setCargada] = useState(false);
   const [compatible, setCompatible] = useState(true);
   const alternativa = (
@@ -81,9 +127,14 @@ export default function EstacionTriaje3D({
     >
       <LimiteEscena alternativa={alternativa} alFallar={() => setCompatible(false)}>
         <Canvas
-          shadows={calidad ? { type: PCFShadowMap } : false}
-          gl={{ toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.02, antialias: false }}
-          dpr={calidad ? [1, movil ? 1.3 : 2] : 1}
+          shadows={alta ? { type: PCFShadowMap } : false}
+          gl={{
+            toneMapping: NeutralToneMapping,
+            toneMappingExposure: 1,
+            outputColorSpace: SRGBColorSpace,
+            antialias: true,
+          }}
+          dpr={dpr}
           camera={{ position: [0.4, 4.15, 13], fov: 45, near: 0.1, far: 60 }}
           onCreated={({ camera, gl }) => {
             camera.lookAt(0, 1.04, -1.2);
@@ -93,13 +144,16 @@ export default function EstacionTriaje3D({
             if (
               typeof dispositivo === 'string' &&
               /swiftshader|llvmpipe|software/i.test(dispositivo)
-            )
-              setCalidad(false);
+            ) {
+              setLimite('básica');
+              setCalidad('básica');
+            }
           }}
           fallback={alternativa}
         >
-          {calidad && <AjustarCalidad bajar={() => setCalidad(false)} movil={movil} />}
-          <SalaClinica altaCalidad={calidad} />
+          <AjustarLienzo dpr={dpr} />
+          <AjustarCalidad calidad={calidad} limite={limite} cambiar={setCalidad} />
+          <SalaClinica altaCalidad={alta} />
           <CamaraTriaje consulta={consulta} libre={camaraLibre} reducido={reducido} />
           <Suspense fallback={null}>
             <CoreografiaTriaje
@@ -113,7 +167,7 @@ export default function EstacionTriaje3D({
             <ConfirmarCarga lista={() => setCargada(true)} />
           </Suspense>
           <MonitorTriaje consulta={consulta} pausa={pausa || reducido} />
-          <EfectosTriaje calidad={calidad} />
+          <EfectosTriaje calidad={alta} />
         </Canvas>
       </LimiteEscena>
       {!cargada && compatible && (
@@ -123,9 +177,6 @@ export default function EstacionTriaje3D({
         >
           Cargando personajes…
         </p>
-      )}
-      {cargada && (
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_66%,rgba(15,23,42,0.10))]" />
       )}
       {reducido && (
         <p
