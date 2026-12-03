@@ -280,7 +280,7 @@ export const Dashboard = () => {
                         to={rutaUciDesdeTriaje(t.id)}
                         className="rounded-lg border border-teal-200 px-3 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50 dark:border-teal-800 dark:text-teal-300 dark:hover:bg-teal-950"
                       >
-                        Practicar en UCI
+                        Abrir en UCI
                       </Link>
                       <button
                         onClick={() =>

@@ -1,9 +1,14 @@
 import { type Request, type Response } from 'express';
+import { dispositivoTriaje, registrarLecturaEstacion } from './estacion.controller.js';
 
 let metricasIoTRecientes: any[] = [];
 
 export const registrarSensor = (req: Request, res: Response): void => {
   const metrica = req.body;
+  if (metrica?.dispositivoId === dispositivoTriaje) {
+    registrarLecturaEstacion(req, res);
+    return;
+  }
   metricasIoTRecientes.unshift({
     ...metrica,
     timestamp: new Date().toISOString(),

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import { SRGBColorSpace, type CanvasTexture } from 'three';
-import type { EstadoSenal } from '../../hooks/useSimulacionSenal';
+import type { EstadoSenal } from '../../hooks/useSenalUci';
 import { PacienteUci, PersonaDePie } from './PersonasUci';
 
 export interface PantallaUci {

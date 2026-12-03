@@ -1,4 +1,5 @@
-import type { ContextoTriaje, MedicionesIngreso } from './flujoTriajeUci';
+import type { CapturaMonitor, FuenteMedicion, MedicionesIngreso, Sensor } from './flujoTriajeUci';
+export type { Sensor } from './flujoTriajeUci';
 
 export const etapas = [
   'llegada',
@@ -10,41 +11,35 @@ export const etapas = [
   'derivacion',
 ] as const;
 export type Etapa = (typeof etapas)[number] | 'espera' | 'fin';
-export type Modo = 'real' | 'demo';
 export type Urgencia = 'ALTA' | 'MEDIA' | 'BAJA' | 'NULA';
 export type Evaluacion = {
   urgencia: Urgencia;
   especialidad: string;
   recomendacion: string;
   motivo?: string;
-  origen?: 'gemini' | 'ejemplo';
 };
 export type Paciente = {
-  dni: string;
   nombreCompleto: string;
-  edad?: number;
-  sexo?: string;
-  peso: number;
-  altura: number;
-  frecuenciaCardiaca: number;
-  temperatura: number;
-  spo2: number;
-  sintomasEjemplo?: string;
-  identidadSimulada?: boolean;
-};
-export type Registro = {
-  id: string;
-  nombreCompleto?: string;
-  dni?: string;
   edad?: number;
   sexo?: string;
   peso?: number;
   altura?: number;
+};
+export type Registro = {
+  id: string;
+  nombreCompleto?: string | null;
+  dni?: string | null;
+  edad?: number | null;
+  sexo?: string | null;
+  peso?: number | null;
+  altura?: number | null;
   sintomas: string;
   telefono?: string;
+  mediciones?: MedicionesIngreso | null;
+  simulado?: boolean;
 };
 export const nombresEtapas = {
-  espera: 'Sin paciente',
+  espera: 'Llegada',
   llegada: 'Llegada',
   identificacion: 'Identificación',
   antropometria: 'Antropometría',
@@ -52,328 +47,314 @@ export const nombresEtapas = {
   evaluando: 'Evaluación',
   resultado: 'Resultado',
   derivacion: 'Derivación',
-  fin: 'Consulta finalizada',
+  fin: 'Derivación',
 } satisfies Record<Etapa, string>;
 export const plazos = {
-  llegada: 4600,
-  identificacion: 3400,
-  antropometria: 5500,
-  entrevista: 8600,
-  evaluando: 2200,
-  resultado: 2500,
+  llegada: 4200,
+  identificacion: 950,
+  antropometria: 3950,
+  entrevista: 7500,
+  evaluando: 900,
+  resultado: 750,
   derivacion: 4900,
 } as const;
 export const sensores = {
   temperatura: {
-    colocacion: 930,
-    medicion: 1490,
-    estable: 3100,
+    colocacion: 900,
+    medicion: 1500,
     unidad: '°C',
     etiqueta: 'Temperatura',
+    min: 20,
+    max: 50,
   },
-  spo2: { colocacion: 1530, medicion: 2280, estable: 8050, unidad: '%', etiqueta: 'SpO₂' },
+  spo2: { colocacion: 1550, medicion: 2250, unidad: '%', etiqueta: 'SpO₂', min: 0, max: 100 },
   frecuenciaCardiaca: {
-    colocacion: 1530,
-    medicion: 2720,
-    estable: 8500,
+    colocacion: 1550,
+    medicion: 2600,
     unidad: 'bpm',
     etiqueta: 'Pulso',
+    min: 1,
+    max: 300,
   },
 } as const;
-export type Sensor = keyof typeof sensores;
 export const listaSensores = Object.keys(sensores) as Sensor[];
 export type FaseSensor = 'sin_sensor' | 'colocando' | 'midiendo' | 'estable';
 export type FaseDictado = 'inactivo' | 'escuchando' | 'transcribiendo' | 'confirmado';
-
+export type Lectura = { valor: number; fecha: string; fuente: FuenteMedicion };
 export type Consulta = {
-  modo: Modo;
   etapa: Etapa;
   dni: string;
   id: string;
   turno: string;
-  paciente?: Paciente;
+  paciente: Paciente;
   sintomas: string;
   dictado: FaseDictado;
-  autoDictado: boolean;
   transcurrido: number;
-  estables: Partial<Record<Sensor, string>>;
+  lecturas: Partial<Record<Sensor, Lectura>>;
+  sesionSensor: string;
+  medir: boolean;
   resultado?: Evaluacion;
   idGuardado?: string;
-  edicion?: Registro;
   errorDni?: string;
   errorEvaluacion?: string;
-  guardadoPendiente?: boolean;
-  antropometriaEn?: string;
+  telefono?: string;
 };
 export type Accion =
   | { tipo: 'iniciar'; id: string; turno: string }
-  | { tipo: 'reiniciar'; modo: Modo; dni?: string }
+  | { tipo: 'reiniciar' }
   | { tipo: 'dni'; dni: string }
-  | { tipo: 'paciente'; paciente: Paciente }
-  | { tipo: 'ficha'; edad: number; sexo: string }
+  | { tipo: 'ficha'; ficha: Partial<Paciente> }
   | { tipo: 'errorDni'; mensaje: string }
-  | { tipo: 'tick'; tiempo: number; fecha: number }
-  | { tipo: 'omitir'; fecha: number }
-  | { tipo: 'texto'; texto: string; dictado?: FaseDictado }
+  | { tipo: 'medir' }
+  | { tipo: 'tick'; tiempo: number }
+  | { tipo: 'siguiente'; id?: string }
+  | { tipo: 'omitir' }
+  | { tipo: 'texto'; texto: string }
   | { tipo: 'dictado'; fase: FaseDictado }
   | { tipo: 'confirmar' }
+  | { tipo: 'lecturas'; lecturas: Partial<Record<Sensor, Lectura>> }
   | { tipo: 'evaluar' }
-  | { tipo: 'resultado'; resultado: Evaluacion; id?: string; pendiente?: boolean }
+  | { tipo: 'resultado'; resultado: Evaluacion }
   | { tipo: 'errorEvaluacion'; mensaje: string }
-  | { tipo: 'guardado'; id: string }
-  | { tipo: 'falloGuardado'; mensaje?: string }
-  | { tipo: 'derivar' };
+  | { tipo: 'derivar'; id?: string }
+  | { tipo: 'retirado' };
 
-const claveConsulta = 'medisync:triaje-unificado:v1';
-const claveIngresoUci = 'medisync:triaje-uci:v1';
-export function consultaNueva(modo: Modo, dni = ''): Consulta {
+const claveConsulta = 'medisync:triaje:v2';
+export function consultaNueva(): Consulta {
   return {
-    modo,
     etapa: 'espera',
-    dni,
+    dni: '',
     id: '',
     turno: '',
+    paciente: { nombreCompleto: '' },
     sintomas: '',
     dictado: 'inactivo',
-    autoDictado: false,
     transcurrido: 0,
-    estables: {},
-  };
-}
-
-export function medicionesSimuladas(dni: string, guardado?: Registro) {
-  const semilla = [...dni].reduce((total, numero) => (total * 31 + Number(numero)) >>> 0, 7);
-  return {
-    peso: guardado?.peso ?? (535 + (semilla % 370)) / 10,
-    altura: guardado?.altura ?? 152 + ((semilla >>> 7) % 35),
-    frecuenciaCardiaca: 67 + ((semilla >>> 4) % 23),
-    temperatura: (362 + ((semilla >>> 11) % 13)) / 10,
-    spo2: 96 + ((semilla >>> 18) % 4),
+    lecturas: {},
+    sesionSensor: '',
+    medir: false,
   };
 }
 
 export function desdeEdicion(registro: Registro, claveRuta = ''): Consulta {
-  const dni = registro.dni ?? '';
+  const monitor = registro.simulado ? undefined : registro.mediciones?.monitor;
+  const lecturas: Consulta['lecturas'] = {};
+  for (const sensor of listaSensores) {
+    if (monitor && lecturaValida(sensor, monitor[sensor])) {
+      lecturas[sensor] = {
+        valor: monitor[sensor],
+        fecha: monitor.estables?.[sensor] ?? monitor.timestamp,
+        fuente: monitor.fuentes?.[sensor] ?? 'manual',
+      };
+    }
+  }
   return {
-    ...consultaNueva('real', dni),
+    ...consultaNueva(),
     etapa: 'entrevista',
-    id: 'edicion-' + registro.id + (claveRuta ? '-' + claveRuta : ''),
+    dni: registro.dni ?? '',
+    id: 'edicion-' + registro.id + '-' + claveRuta,
+    idGuardado: registro.id,
+    sesionSensor: 'edicion-' + claveRuta + '-' + registro.id,
     turno: 'Reevaluación',
-    edicion: registro,
     sintomas: registro.sintomas,
     dictado: 'transcribiendo',
+    telefono: registro.telefono,
+    lecturas,
     paciente: {
-      ...medicionesSimuladas(dni, registro),
-      dni,
-      nombreCompleto: registro.nombreCompleto ?? 'Paciente registrado',
+      nombreCompleto: registro.nombreCompleto ?? '',
       edad: registro.edad ?? undefined,
-      sexo: registro.sexo,
+      sexo: registro.sexo ?? undefined,
+      peso: registro.peso ?? registro.mediciones?.peso,
+      altura: registro.altura ?? registro.mediciones?.altura,
     },
   };
 }
 
+export function fichaValida(consulta: Consulta) {
+  const { edad, nombreCompleto } = consulta.paciente;
+  return (
+    /^\d{8}$/.test(consulta.dni) &&
+    nombreCompleto.trim().length >= 2 &&
+    edad != null &&
+    Number.isInteger(edad) &&
+    edad >= 0 &&
+    edad <= 130
+  );
+}
+
+export function dimensionesValidas({ peso, altura }: Paciente) {
+  return (
+    peso != null && peso >= 0.3 && peso <= 500 && altura != null && altura >= 20 && altura <= 280
+  );
+}
+
+export function lecturaValida(sensor: Sensor, valor: unknown): valor is number {
+  return (
+    typeof valor === 'number' &&
+    Number.isFinite(valor) &&
+    valor >= sensores[sensor].min &&
+    valor <= sensores[sensor].max
+  );
+}
+
 export function faseSensor(consulta: Consulta, sensor: Sensor): FaseSensor {
-  if (consulta.estables[sensor]) return 'estable';
+  if (consulta.lecturas[sensor]) return 'estable';
   if (consulta.etapa !== 'entrevista') return 'sin_sensor';
-  if (consulta.transcurrido >= sensores[sensor].medicion) return 'midiendo';
-  return consulta.transcurrido >= sensores[sensor].colocacion ? 'colocando' : 'sin_sensor';
+  const { colocacion, medicion } = sensores[sensor];
+  if (consulta.transcurrido >= medicion) return 'midiendo';
+  return consulta.transcurrido >= colocacion ? 'colocando' : 'sin_sensor';
 }
 
 export function valorSensor(consulta: Consulta, sensor: Sensor) {
-  if (!consulta.paciente) return undefined;
-  const objetivo = consulta.paciente[sensor];
-  const fase = faseSensor(consulta, sensor);
-  if (fase === 'estable') return objetivo;
-  if (fase !== 'midiendo') return undefined;
-  const { medicion, estable } = sensores[sensor];
-  const progreso = (consulta.transcurrido - medicion) / (estable - medicion);
-  const variacion = sensor === 'temperatura' ? 0.35 : sensor === 'spo2' ? 2 : 7;
-  const valor = objetivo + Math.sin(progreso * 19) * (1 - progreso) * variacion;
-  return sensor === 'temperatura' ? Math.round(valor * 10) / 10 : Math.round(valor);
+  return consulta.lecturas[sensor]?.valor;
 }
 
 export function entrevistaCompleta(consulta: Consulta) {
-  return Boolean(
-    consulta.paciente &&
-    consulta.sintomas.trim() &&
+  return (
+    fichaValida(consulta) &&
+    dimensionesValidas(consulta.paciente) &&
+    consulta.sintomas.trim() !== '' &&
     consulta.dictado === 'confirmado' &&
-    listaSensores.every((sensor) => consulta.estables[sensor])
+    listaSensores.every((sensor) => consulta.lecturas[sensor])
   );
 }
 
 export function capturaDeConsulta(consulta: Consulta): MedicionesIngreso | undefined {
-  const paciente = consulta.paciente;
-  if (!paciente || !listaSensores.every((id) => consulta.estables[id])) return;
-  const horas = listaSensores.map((id) => consulta.estables[id]!).sort();
-  return {
-    peso: paciente.peso,
-    altura: paciente.altura,
-    monitor: {
-      frecuenciaCardiaca: paciente.frecuenciaCardiaca,
-      temperatura: paciente.temperatura,
-      spo2: paciente.spo2,
-      timestamp: horas[horas.length - 1],
-      estables: consulta.estables,
+  const { peso, altura } = consulta.paciente;
+  const { frecuenciaCardiaca, temperatura, spo2 } = consulta.lecturas;
+  if (peso === undefined || altura === undefined || !frecuenciaCardiaca || !temperatura || !spo2)
+    return;
+  const estables = {
+    frecuenciaCardiaca: frecuenciaCardiaca.fecha,
+    temperatura: temperatura.fecha,
+    spo2: spo2.fecha,
+  };
+  const monitor: CapturaMonitor = {
+    frecuenciaCardiaca: frecuenciaCardiaca.valor,
+    temperatura: temperatura.valor,
+    spo2: spo2.valor,
+    timestamp: Object.values(estables).sort().at(-1)!,
+    estables,
+    fuentes: {
+      frecuenciaCardiaca: frecuenciaCardiaca.fuente,
+      temperatura: temperatura.fuente,
+      spo2: spo2.fuente,
     },
   };
+  return { peso, altura, monitor };
 }
 
-function cambiarEtapa(estado: Consulta, etapa: Etapa): Consulta {
+function cambiar(estado: Consulta, etapa: Etapa): Consulta {
   return { ...estado, etapa, transcurrido: 0 };
 }
-
-function avanzar(estado: Consulta, tiempo: number, fecha: number): Consulta {
-  const siguiente = { ...estado, transcurrido: tiempo };
-  switch (estado.etapa) {
-    case 'llegada':
-      return tiempo >= plazos.llegada ? cambiarEtapa(estado, 'identificacion') : siguiente;
-    case 'identificacion':
-      return estado.paciente &&
-        (estado.modo === 'demo' || (estado.paciente.edad !== undefined && estado.paciente.sexo)) &&
-        tiempo >= plazos.identificacion
-        ? cambiarEtapa(estado, 'antropometria')
-        : siguiente;
-    case 'antropometria':
-      if (tiempo < plazos.antropometria) return siguiente;
-      return {
-        ...cambiarEtapa(estado, 'entrevista'),
-        antropometriaEn: new Date(fecha).toISOString(),
-        autoDictado: Boolean(estado.paciente?.sintomasEjemplo && !estado.sintomas),
-        dictado: estado.paciente?.sintomasEjemplo && !estado.sintomas ? 'escuchando' : 'inactivo',
-      };
-    case 'entrevista': {
-      const estables = { ...estado.estables };
-      for (const sensor of listaSensores) {
-        if (!estables[sensor] && tiempo >= sensores[sensor].estable)
-          estables[sensor] = new Date(fecha).toISOString();
-      }
-      if (!estado.autoDictado) return { ...siguiente, estables };
-      const palabras = estado.paciente?.sintomasEjemplo?.split(/\s+/) ?? [];
-      const cantidad = Math.min(palabras.length, Math.floor(tiempo / 400));
-      return {
-        ...siguiente,
-        estables,
-        sintomas: palabras.slice(0, cantidad).join(' '),
-        dictado: cantidad ? 'transcribiendo' : 'escuchando',
-        autoDictado: cantidad < palabras.length,
-      };
-    }
-    case 'evaluando':
-      return estado.resultado && tiempo >= plazos.evaluando
-        ? cambiarEtapa(siguiente, 'resultado')
-        : siguiente;
-    case 'derivacion':
-      return tiempo >= plazos.derivacion ? cambiarEtapa(estado, 'fin') : siguiente;
-    default:
-      return siguiente;
-  }
+function avanzar(estado: Consulta, tiempo: number): Consulta {
+  if (estado.etapa === 'llegada' && tiempo >= plazos.llegada)
+    return cambiar(estado, 'identificacion');
+  if (estado.etapa === 'derivacion' && tiempo >= plazos.derivacion) return cambiar(estado, 'fin');
+  return { ...estado, transcurrido: tiempo };
 }
 
 export function reductorConsulta(estado: Consulta, accion: Accion): Consulta {
   switch (accion.tipo) {
     case 'iniciar':
-      return estado.etapa !== 'espera'
-        ? estado
-        : { ...cambiarEtapa(estado, 'llegada'), id: accion.id, turno: accion.turno };
-    case 'reiniciar':
-      return consultaNueva(accion.modo, accion.dni);
-    case 'dni': {
-      const dni = accion.dni.replace(/\D/g, '').slice(0, 8);
-      if (dni === estado.dni) return estado;
-      return {
-        ...cambiarEtapa(
-          consultaNueva(estado.modo, dni),
-          estado.etapa === 'espera' ? 'espera' : 'identificacion'
-        ),
-        id: estado.id,
-        turno: estado.turno,
-      };
-    }
-    case 'paciente':
-      return estado.etapa === 'identificacion'
-        ? { ...estado, paciente: accion.paciente, errorDni: undefined, transcurrido: 0 }
+      return estado.etapa === 'espera'
+        ? { ...cambiar(estado, 'llegada'), id: accion.id, turno: accion.turno }
         : estado;
-    case 'ficha':
-      return estado.paciente &&
-        estado.etapa === 'identificacion' &&
-        Number.isInteger(accion.edad) &&
-        accion.edad >= 0 &&
-        accion.edad <= 120 &&
-        accion.sexo
+    case 'reiniciar':
+      return consultaNueva();
+    case 'dni':
+      return estado.etapa === 'identificacion'
         ? {
             ...estado,
-            paciente: { ...estado.paciente, edad: accion.edad, sexo: accion.sexo },
-            transcurrido: 0,
+            dni: accion.dni.replace(/\D/g, '').slice(0, 8),
+            paciente: { nombreCompleto: '' },
+            errorDni: undefined,
           }
         : estado;
-    case 'errorDni':
-      return { ...estado, errorDni: accion.mensaje };
-    case 'tick':
-      return avanzar(estado, accion.tiempo, accion.fecha);
-    case 'omitir': {
-      if (estado.etapa === 'entrevista') {
-        const tiempo = Math.max(
-          plazos.entrevista,
-          (estado.paciente?.sintomasEjemplo?.split(/\s+/).length ?? 0) * 400
-        );
-        return avanzar(estado, tiempo, accion.fecha);
-      }
-      if (estado.etapa in plazos && estado.etapa !== 'resultado') {
-        return avanzar(estado, plazos[estado.etapa as keyof typeof plazos], accion.fecha);
-      }
-      return estado.etapa === 'resultado' ? { ...estado, transcurrido: plazos.resultado } : estado;
-    }
-    case 'texto':
-      if (estado.etapa === 'evaluando' || !estado.paciente) return estado;
+    case 'ficha':
+      if (estado.etapa !== 'identificacion' && estado.etapa !== 'antropometria') return estado;
       return {
         ...estado,
-        etapa: 'entrevista',
-        sintomas: accion.texto,
-        dictado: accion.dictado ?? 'transcribiendo',
-        autoDictado: false,
-        resultado: undefined,
-        errorEvaluacion: undefined,
-        guardadoPendiente: false,
+        paciente: { ...estado.paciente, ...accion.ficha },
+        ...(estado.etapa === 'antropometria' && { medir: false, transcurrido: 0 }),
       };
-    case 'dictado':
-      return estado.etapa === 'entrevista'
-        ? { ...estado, dictado: accion.fase, autoDictado: false }
+    case 'errorDni':
+      return estado.etapa === 'identificacion' ? { ...estado, errorDni: accion.mensaje } : estado;
+    case 'medir':
+      return estado.etapa === 'antropometria' && dimensionesValidas(estado.paciente)
+        ? { ...estado, medir: true, transcurrido: 0 }
         : estado;
+    case 'tick':
+      return avanzar(estado, accion.tiempo);
+    case 'omitir':
+      return estado.etapa in plazos && (estado.etapa !== 'antropometria' || estado.medir)
+        ? avanzar(estado, plazos[estado.etapa as keyof typeof plazos])
+        : estado;
+    case 'siguiente':
+      if (estado.etapa === 'llegada') return cambiar(estado, 'identificacion');
+      if (estado.etapa === 'identificacion' && fichaValida(estado))
+        return cambiar(estado, 'antropometria');
+      if (
+        estado.etapa === 'antropometria' &&
+        estado.medir &&
+        estado.transcurrido >= plazos.antropometria &&
+        dimensionesValidas(estado.paciente)
+      )
+        return { ...cambiar(estado, 'entrevista'), sesionSensor: accion.id ?? estado.id };
+      return estado;
+    case 'texto':
+      return estado.etapa === 'entrevista'
+        ? {
+            ...estado,
+            sintomas: accion.texto,
+            dictado: estado.dictado === 'escuchando' ? 'escuchando' : 'transcribiendo',
+            errorEvaluacion: undefined,
+          }
+        : estado;
+    case 'dictado':
+      return estado.etapa === 'entrevista' ? { ...estado, dictado: accion.fase } : estado;
     case 'confirmar':
       return estado.etapa === 'entrevista' && estado.sintomas.trim()
-        ? { ...estado, dictado: 'confirmado', autoDictado: false }
+        ? { ...estado, dictado: 'confirmado' }
         : estado;
+    case 'lecturas': {
+      if (estado.etapa !== 'entrevista') return estado;
+      const lecturas = { ...estado.lecturas };
+      for (const sensor of listaSensores) {
+        const lectura = accion.lecturas[sensor];
+        if (
+          lectura &&
+          lecturaValida(sensor, lectura.valor) &&
+          Number.isFinite(Date.parse(lectura.fecha)) &&
+          (lectura.fuente === 'manual' || !lecturas[sensor])
+        )
+          lecturas[sensor] = lectura;
+      }
+      return { ...estado, lecturas };
+    }
     case 'evaluar':
-      return estado.etapa === 'entrevista' && entrevistaCompleta(estado)
-        ? { ...cambiarEtapa(estado, 'evaluando'), errorEvaluacion: undefined }
-        : estado;
+      if (
+        !entrevistaCompleta(estado) ||
+        (estado.etapa !== 'entrevista' && estado.etapa !== 'evaluando')
+      )
+        return estado;
+      return { ...cambiar(estado, 'evaluando'), errorEvaluacion: undefined };
     case 'resultado':
       return estado.etapa === 'evaluando'
-        ? {
-            ...(estado.transcurrido >= plazos.evaluando
-              ? cambiarEtapa(estado, 'resultado')
-              : estado),
-            resultado: accion.resultado,
-            idGuardado: accion.id ?? estado.idGuardado,
-            guardadoPendiente: accion.pendiente,
-          }
+        ? { ...cambiar(estado, 'resultado'), resultado: accion.resultado }
         : estado;
     case 'errorEvaluacion':
-      return { ...cambiarEtapa(estado, 'entrevista'), errorEvaluacion: accion.mensaje };
-    case 'guardado':
-      return {
-        ...estado,
-        idGuardado: accion.id,
-        guardadoPendiente: false,
-        errorEvaluacion: undefined,
-        edicion: undefined,
-      };
-    case 'falloGuardado':
       return { ...estado, errorEvaluacion: accion.mensaje };
     case 'derivar':
-      return estado.etapa === 'resultado' && estado.resultado && !estado.guardadoPendiente
-        ? cambiarEtapa(estado, 'derivacion')
+      return estado.etapa === 'resultado' && estado.resultado
+        ? {
+            ...cambiar(estado, 'derivacion'),
+            idGuardado: accion.id ?? estado.idGuardado,
+            errorEvaluacion: undefined,
+          }
         : estado;
+    case 'retirado':
+      return { ...estado, idGuardado: undefined, errorEvaluacion: undefined };
   }
 }
 
@@ -382,16 +363,12 @@ export function leerConsulta(): Consulta | null {
     const guardado = sessionStorage.getItem(claveConsulta);
     if (!guardado) return null;
     const consulta = JSON.parse(guardado) as Consulta;
-    if (
-      !consulta ||
-      !['demo', 'real'].includes(consulta.modo) ||
-      ![...etapas, 'espera', 'fin'].includes(consulta.etapa) ||
-      typeof consulta.dni !== 'string' ||
-      typeof consulta.sintomas !== 'string' ||
-      !consulta.estables
-    )
-      return null;
-    return consulta;
+    return consulta &&
+      [...etapas, 'espera', 'fin'].includes(consulta.etapa) &&
+      consulta.paciente &&
+      consulta.lecturas
+      ? consulta
+      : null;
   } catch {
     return null;
   }
@@ -401,76 +378,30 @@ export function quitarCheckpoint() {
   try {
     sessionStorage.removeItem(claveConsulta);
   } catch {
-    /* Sesión inaccesible. */
+    /* Almacenamiento inaccesible. */
   }
 }
 
 export function guardarCheckpoint(consulta: Consulta) {
   try {
-    if (consulta.etapa === 'espera') {
-      sessionStorage.removeItem(claveConsulta);
-      return;
-    }
-    const etapa =
-      consulta.etapa === 'evaluando'
-        ? consulta.resultado
-          ? 'resultado'
-          : 'entrevista'
-        : consulta.etapa;
+    if (consulta.etapa === 'espera') return quitarCheckpoint();
+    const transcurrido =
+      consulta.etapa === 'antropometria' && consulta.transcurrido >= plazos.antropometria
+        ? plazos.antropometria
+        : 0;
     sessionStorage.setItem(
       claveConsulta,
       JSON.stringify({
         ...consulta,
-        etapa,
-        transcurrido: 0,
-        dictado:
-          consulta.dictado === 'escuchando' && !consulta.autoDictado
-            ? 'transcribiendo'
-            : consulta.dictado,
+        transcurrido,
+        dictado: consulta.dictado === 'escuchando' ? 'transcribiendo' : consulta.dictado,
+        errorEvaluacion:
+          consulta.etapa === 'evaluando'
+            ? (consulta.errorEvaluacion ?? 'La evaluación se interrumpió. Puedes reintentar.')
+            : consulta.errorEvaluacion,
       })
     );
   } catch {
-    /* La consulta sigue en memoria si el navegador bloquea el almacenamiento. */
-  }
-}
-
-export function contextoDeConsulta(consulta: Consulta): ContextoTriaje | undefined {
-  const mediciones = capturaDeConsulta(consulta);
-  if (!consulta.paciente || !consulta.resultado || !mediciones) return;
-  const { nombreCompleto, edad, sexo } = consulta.paciente;
-  const { urgencia, especialidad, recomendacion } = consulta.resultado;
-  return {
-    nombreCompleto,
-    edad,
-    sexo,
-    sintomas: consulta.sintomas,
-    urgencia,
-    especialidad,
-    recomendacion,
-    mediciones,
-  };
-}
-
-export function guardarIngresoUci(consulta: Consulta) {
-  const triaje = contextoDeConsulta(consulta);
-  if (!triaje) return;
-  try {
-    sessionStorage.setItem(claveIngresoUci, JSON.stringify({ clave: consulta.id, triaje }));
-  } catch {
-    /* El enlace conserva el contexto en el estado del navegador. */
-  }
-  return { clave: consulta.id, triaje };
-}
-
-export function leerIngresoUci(): { clave: string; triaje: ContextoTriaje } | null {
-  try {
-    const guardado = sessionStorage.getItem(claveIngresoUci);
-    if (!guardado) return null;
-    const datos = JSON.parse(guardado);
-    return typeof datos?.clave === 'string' && datos?.triaje?.mediciones?.monitor?.timestamp
-      ? datos
-      : null;
-  } catch {
-    return null;
+    /* La consulta sigue en memoria. */
   }
 }

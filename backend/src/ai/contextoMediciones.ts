@@ -18,6 +18,5 @@ export function contextoMediciones(valor: unknown): string | undefined {
     return [etiqueta + ': ' + dato + ' ' + unidad];
   });
   if (!texto.length) return undefined;
-  if (contexto.simulado === true) texto.unshift('Mediciones de simulación. No son observaciones clínicas del paciente.');
   return texto.join('\n');
 }

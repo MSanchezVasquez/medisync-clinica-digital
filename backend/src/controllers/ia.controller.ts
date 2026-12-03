@@ -1,10 +1,6 @@
 import { type Request, type Response } from "express";
 import { AiService, ErrorIA, motivoIa } from "../ai/aiService.js";
 import { listarPrompts } from "../ai/promptLibrary.js";
-import {
-  consultarPacientePractica,
-  evaluarCasoPractica,
-} from "../ai/practicaTriaje.js";
 import { TECNICAS_PROMPT, type TecnicaPrompt } from "../ai/types.js";
 import { contextoMediciones } from "../ai/contextoMediciones.js";
 
@@ -38,29 +34,8 @@ export const obtenerPrompts = (_req: Request, res: Response): void => {
   res.json(listarPrompts());
 };
 
-export const obtenerPacientePractica = (req: Request, res: Response): void => {
-  try {
-    res.json(consultarPacientePractica(req.params.dni));
-  } catch (error) {
-    responderErrorIa(res, error);
-  }
-};
-
-export const evaluarPractica = async (
-  req: Request,
-  res: Response,
-): Promise<void> => {
-  try {
-    res.json(
-      await evaluarCasoPractica(aiService, req.body?.dni, req.body?.sintomas),
-    );
-  } catch (error) {
-    responderErrorIa(res, error);
-  }
-};
-
 export const evaluarIa = async (req: Request, res: Response): Promise<void> => {
-  const tecnicaSolicitada = req.body.tecnica ?? "few-shot";
+  const tecnicaSolicitada = req.body?.tecnica ?? "few-shot";
   if (!TECNICAS_PROMPT.includes(tecnicaSolicitada)) {
     res
       .status(400)
@@ -69,7 +44,7 @@ export const evaluarIa = async (req: Request, res: Response): Promise<void> => {
   }
   try {
     const tecnica = tecnicaSolicitada as TecnicaPrompt;
-    const respuesta = await aiService.evaluar(req.body.sintomas, tecnica, contextoMediciones(req.body.contexto));
+    const respuesta = await aiService.evaluar(req.body?.sintomas, tecnica, contextoMediciones(req.body?.contexto));
     res.json({
       ...respuesta,
       tecnica,

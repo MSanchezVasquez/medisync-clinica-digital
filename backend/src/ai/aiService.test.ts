@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AiService, ErrorIA, normalizarErrorProveedor, parsearRespuestaIA, validarSintomas } from "./aiService.js";
-import { consultarPacientePractica, evaluarCasoPractica } from './practicaTriaje.js';
 
 test("acepta una entrada clínica normal", () => {
   assert.equal(validarSintomas("  fiebre y tos  "), "fiebre y tos");
@@ -80,33 +79,4 @@ test('verifica el modelo, cachea el estado y exige respuesta estructurada', asyn
   assert.equal(consultas, 1);
   await assert.rejects(() => servicio.evaluar('dolor leve'), (error: ErrorIA) => error.codigo === 'RESPUESTA_INVALIDA');
   assert.deepEqual(await servicio.estado(), { estado: 'inactivo', activo: false, motivo: 'respuesta_invalida' });
-});
-
-test('envía los síntomas escritos y las mediciones del perfil ficticio al evaluador', async () => {
-  const sintomas = 'Dolor de cabeza durante la tarde';
-  const resultado = await evaluarCasoPractica({
-    evaluar: async (entrada, tecnica, mediciones) => {
-      assert.equal(entrada, sintomas);
-      assert.equal(tecnica, 'few-shot');
-      assert.match(mediciones ?? '', /Edad: 28 años/);
-      assert.match(mediciones ?? '', /Talla: 168 cm/);
-      assert.match(mediciones ?? '', /SpO₂: 99 %/);
-      assert.doesNotMatch(mediciones ?? '', /00000002|Paciente de práctica/);
-      return { urgencia: 'MEDIA', especialidad: 'Ejemplo', recomendacion: 'Resultado de prueba.' };
-    },
-  }, '00000002', sintomas);
-  assert.equal(resultado.origen, 'gemini');
-  assert.equal(resultado.urgencia, 'MEDIA');
-});
-
-test('sin Gemini solo evalúa los síntomas de ejemplo del propio paciente', async () => {
-  const servicio = new AiService('');
-  const paciente = consultarPacientePractica('00000001');
-  const resultado = await evaluarCasoPractica(servicio, paciente.dni, paciente.sintomasEjemplo);
-  assert.equal(resultado.origen, 'ejemplo');
-  await assert.rejects(
-    () => evaluarCasoPractica(servicio, paciente.dni, 'Un síntoma diferente.'),
-    (error: ErrorIA) => error.codigo === 'CONFIGURACION'
-  );
-  assert.throws(() => consultarPacientePractica('99999999'), (error: ErrorIA) => error.status === 404);
 });

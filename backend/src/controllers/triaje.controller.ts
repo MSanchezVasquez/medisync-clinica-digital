@@ -9,7 +9,7 @@ function capturaIngreso(valor: unknown): Prisma.InputJsonObject | undefined {
   const monitor = entrada.monitor;
   if (typeof entrada.peso !== 'number' || !Number.isFinite(entrada.peso) ||
       typeof entrada.altura !== 'number' || !Number.isFinite(entrada.altura) || !monitor) return;
-  const { frecuenciaCardiaca, temperatura, spo2, timestamp, estables } = monitor;
+  const { frecuenciaCardiaca, temperatura, spo2, timestamp, estables, fuentes } = monitor;
   if (typeof frecuenciaCardiaca !== 'number' || !Number.isFinite(frecuenciaCardiaca) ||
       typeof temperatura !== 'number' || !Number.isFinite(temperatura) ||
       typeof spo2 !== 'number' || !Number.isFinite(spo2) ||
@@ -21,7 +21,14 @@ function capturaIngreso(valor: unknown): Prisma.InputJsonObject | undefined {
       if (typeof datos[id] === 'string' && Number.isFinite(Date.parse(datos[id]))) horas[id] = datos[id];
     }
   }
-  return { peso: entrada.peso, altura: entrada.altura, monitor: { frecuenciaCardiaca, temperatura, spo2, timestamp, estables: horas } };
+  const procedencia: Record<string, string> = {};
+  if (fuentes && typeof fuentes === 'object') {
+    const datos = fuentes as Record<string, unknown>;
+    for (const id of ['frecuenciaCardiaca', 'temperatura', 'spo2']) {
+      if (datos[id] === 'sensor' || datos[id] === 'manual') procedencia[id] = datos[id];
+    }
+  }
+  return { peso: entrada.peso, altura: entrada.altura, monitor: { frecuenciaCardiaca, temperatura, spo2, timestamp, estables: horas, fuentes: procedencia } };
 }
 
 export const obtenerDashboard = async (

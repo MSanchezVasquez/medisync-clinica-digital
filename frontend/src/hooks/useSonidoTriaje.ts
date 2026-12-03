@@ -18,7 +18,7 @@ function tono(audio: AudioContext, frecuencia: number, duracion: number, volumen
 export function useSonidoTriaje(consulta: Consulta, pausado: boolean) {
   const [activo, setActivo] = useState(false);
   const audio = useRef<AudioContext | null>(null);
-  const temperatura = consulta.estables.temperatura;
+  const temperatura = consulta.lecturas.temperatura?.fecha;
   const pulso =
     consulta.etapa === 'entrevista' ? valorSensor(consulta, 'frecuenciaCardiaca') : undefined;
   const { etapa } = consulta;

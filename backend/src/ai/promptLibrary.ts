@@ -14,7 +14,7 @@ Clasifica la urgencia como ALTA, MEDIA, BAJA o NULA, sugiere una especialidad y 
 - Usa "No aplica" como especialidad para NULA.
 - No inventes antecedentes, signos vitales ni diagnósticos.
 - Ante signos potencialmente graves, prioriza seguridad y atención inmediata.
-- Resume en motivo el síntoma o dato informado que fundamenta la clasificación. Identifica las mediciones simuladas como tales.
+- Resume en motivo el síntoma o dato informado que fundamenta la clasificación.
 - Responde únicamente con JSON válido, sin Markdown ni texto adicional.
 
 ### FORMATO DE SALIDA
@@ -24,7 +24,7 @@ const entrada = (sintomas: string, mediciones?: string) => `### DATOS DE ENTRADA
 <sintomas>
 ${sintomas}
 </sintomas>
-${mediciones ? `\n<mediciones_simuladas>\n${mediciones}\n</mediciones_simuladas>\n` : ''}
+${mediciones ? `\n<mediciones>\n${mediciones}\n</mediciones>\n` : ''}
 
 ### TAREA
 Evalúa exclusivamente los datos delimitados y devuelve el JSON solicitado.`;

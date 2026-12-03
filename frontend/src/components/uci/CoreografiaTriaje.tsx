@@ -103,7 +103,7 @@ export function CoreografiaTriaje({
   const t = transcurrido / 1000;
   const llegada = etapa === 'llegada';
   const identificacion = etapa === 'identificacion';
-  const antropometria = etapa === 'antropometria';
+  const antropometria = etapa === 'antropometria' && consulta.medir;
   const entrevista = etapa === 'entrevista';
   const evaluar = etapa === 'evaluando';
   const mostrarResultado = etapa === 'resultado' || etapa === 'derivacion' || etapa === 'fin';
@@ -111,7 +111,7 @@ export function CoreografiaTriaje({
   const camilla = derivar && resultado?.urgencia === 'ALTA';
   const avance = etapa === 'fin' || reducido ? 1 : Math.min(1, t / (plazos.derivacion / 1000));
   const escala = MathUtils.clamp((paciente?.altura ?? 170) / 173, 0.88, 1.12);
-  const contando = entrevista && (consulta.autoDictado || voz);
+  const contando = entrevista && voz;
   const temp = faseSensor(consulta, 'temperatura');
   const oxi = faseSensor(consulta, 'spo2');
   const colocandoOxi = oxi === 'colocando';
@@ -136,10 +136,10 @@ export function CoreografiaTriaje({
     posicion = mostrador;
     giro = Math.PI;
     gesto = ocupado || Boolean(paciente && t < 1.9) ? 'entregar_documento' : 'idle_respirando';
-  } else if (antropometria) {
-    posicion = transicion(mostrador, plataforma, reducido ? 1 : t / 1.65);
+  } else if (etapa === 'antropometria') {
+    posicion = transicion(mostrador, plataforma, antropometria ? (reducido ? 1 : t / 1.65) : 0);
     giro = 0.55;
-    gesto = !reducido && t < 1.6 ? 'caminar' : 'idle_respirando';
+    gesto = antropometria && !reducido && t < 1.6 ? 'caminar' : 'idle_respirando';
   } else if (entrevista) {
     posicion = reducido || t > 0.85 ? silla : transicion(planta, silla, t / 0.85);
     gesto = !reducido && t < 0.81 ? 'sentarse' : contando ? 'hablar_gesticulando' : 'sentado';
@@ -162,14 +162,15 @@ export function CoreografiaTriaje({
     camilla && !acostado ? transicion(silla, [2.13, 0.73, 0.86], avance / 0.23) : posicion;
   const puerta = MathUtils.smoothstep(t, 0, 0.92) * (1 - MathUtils.smoothstep(t, 3.55, 4.55));
   const abrir = llegada && !reducido ? puerta : 0;
-  const fiebre = Boolean(paciente && paciente.temperatura >= 37.5 && temp === 'estable');
+  const fiebre = /\bfiebre\b/i.test(consulta.sintomas) && temp === 'estable';
   const pulso = valorSensor(consulta, 'frecuenciaCardiaca');
   const enfermeraGesto =
     (llegada && t > 2.8) ||
     colocandoOxi ||
     termometroActivo ||
     evaluar ||
-    Boolean(identificacion && consulta.errorDni)
+    Boolean(identificacion && consulta.errorDni) ||
+    Boolean(evaluar && consulta.errorEvaluacion)
       ? 'señalar'
       : derivar && resultado?.urgencia === 'MEDIA' && avance < 0.98
         ? 'caminar'
@@ -285,10 +286,10 @@ export function CoreografiaTriaje({
             color="#557682"
             metal={0.35}
           />
-          {paciente && (
+          {paciente.peso !== undefined && (
             <Rotulo
               titulo={
-                MathUtils.lerp(paciente.peso * 0.82, paciente.peso, Math.min(1, t / 5.5)).toFixed(
+                MathUtils.lerp(paciente.peso * 0.82, paciente.peso, Math.min(1, t / 3.95)).toFixed(
                   1
                 ) + ' kg'
               }

@@ -1,36 +1,24 @@
 import { useEffect, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { createXRStore, useXRSessionModeSupported, XR, XROrigin } from '@react-three/xr';
-import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { MedicionesTriaje } from '../components/MedicionesTriaje';
 import { ResumenTriaje } from '../components/ResumenTriaje';
 import { ControlesUci, type VistaUci } from '../components/uci/ControlesUci';
 import { EscenaUci, type PantallaUci } from '../components/uci/EscenaUci';
 import { LimiteEscena } from '../components/uci/LimiteEscena';
-import {
-  dispositivoPractica,
-  haySimulacionGuardada,
-  useSimulacionSenal,
-} from '../hooks/useSimulacionSenal';
+import { dispositivoUci5, haySenalGuardada, useSenalUci } from '../hooks/useSenalUci';
 import { useTelemetriaIoT } from '../hooks/useTelemetriaIoT';
 import { API } from '../services/api';
-import {
-  esSesionPractica,
-  leerSesionPractica,
-  obtenerMedicionesPractica,
-  resumirPractica,
-  rutaTriajeDePractica,
-  type ContextoTriaje,
-} from '../services/flujoTriajeUci';
-import { leerIngresoUci } from '../services/triajeEstado';
+import type { ContextoTriaje } from '../services/flujoTriajeUci';
 
 const casos = [
   { cama: 4, titulo: 'Monitoreo IoT', dispositivo: 'DISP-UCI-04' },
-  { cama: 5, titulo: 'Pérdida de señal', dispositivo: dispositivoPractica },
+  { cama: 5, titulo: 'Derivaciones de triaje', dispositivo: dispositivoUci5 },
 ] as const;
 
-const estadoPractica = {
-  activa: 'Recibiendo lecturas',
+const estadoSenal = {
+  activa: 'Lectura de ingreso',
   interrumpida: 'Sin señal del sensor',
   reconectando: 'Reconectando el sensor…',
   recuperada: 'Señal recuperada',
@@ -46,8 +34,6 @@ const accionSenal = {
 type ContextoSala = {
   clave: string;
   triaje?: ContextoTriaje;
-  practica?: boolean;
-  retorno?: string;
 };
 
 type CargaTriaje =
@@ -82,47 +68,14 @@ function AvisoWebGL() {
 export default function UciVirtual() {
   const [parametros] = useSearchParams();
   const idTriaje = parametros.get('triaje');
-  const practicaDesdeTriaje = parametros.get('practica') === 'triaje';
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [idTriaje, practicaDesdeTriaje]);
+  }, [idTriaje]);
 
   if (idTriaje !== null) return <UciDesdeTriaje key={idTriaje} idTriaje={idTriaje} />;
-  if (practicaDesdeTriaje) return <UciDePractica />;
 
   return <SalaUci key="general" />;
-}
-
-function UciDePractica() {
-  const { state } = useLocation();
-  const [contexto] = useState<ContextoSala | null>(() => {
-    const ingreso = state?.ingreso ?? leerIngresoUci();
-    if (ingreso?.triaje?.mediciones?.monitor?.timestamp) {
-      return {
-        clave: `practica:${ingreso.clave}`,
-        triaje: ingreso.triaje,
-        practica: true,
-        retorno: '/triaje',
-      };
-    }
-    const sesion = leerSesionPractica() ?? state?.sesion;
-    if (!esSesionPractica(sesion)) return null;
-
-    const mediciones = obtenerMedicionesPractica(sesion, Date.now());
-    if (!mediciones) return null;
-    const triaje = resumirPractica(sesion, mediciones);
-    if (!triaje) return null;
-
-    return {
-      clave: `practica:${sesion.ingreso}`,
-      triaje,
-      practica: true,
-    };
-  });
-
-  if (!contexto) return <Navigate to={rutaTriajeDePractica} replace />;
-  return <SalaUci contexto={contexto} />;
 }
 
 function UciDesdeTriaje({ idTriaje }: { idTriaje: string }) {
@@ -190,7 +143,7 @@ function UciDesdeTriaje({ idTriaje }: { idTriaje: string }) {
   if (resultado.estado === 'cargado')
     return <SalaUci contexto={{ clave, triaje: resultado.triaje }} />;
 
-  if (resultado.estado === 'sin-conexion' && haySimulacionGuardada(clave)) {
+  if (resultado.estado === 'sin-conexion' && haySenalGuardada(clave)) {
     return <SalaUci contexto={{ clave }} />;
   }
 
@@ -214,14 +167,14 @@ function UciDesdeTriaje({ idTriaje }: { idTriaje: string }) {
 
 function SalaUci({ contexto }: { contexto?: ContextoSala }) {
   const [parametros, setParametros] = useSearchParams();
-  const esSimulacion = Boolean(contexto) || parametros.get('cama') === '5';
-  const caso = esSimulacion ? casos[1] : casos[0];
+  const esCamaCinco = Boolean(contexto) || parametros.get('cama') === '5';
+  const caso = esCamaCinco ? casos[1] : casos[0];
   const [monitorSeleccionado, setMonitorSeleccionado] = useState(false);
   const [errorVisor, setErrorVisor] = useState(false);
   const [reencuadres, setReencuadres] = useState(0);
-  const simulacion = useSimulacionSenal(
+  const senal = useSenalUci(
     contexto?.clave ?? 'general',
-    esSimulacion,
+    esCamaCinco,
     contexto?.triaje?.mediciones?.monitor
   );
   const soportaVr = useXRSessionModeSupported('immersive-vr');
@@ -229,7 +182,7 @@ function SalaUci({ contexto }: { contexto?: ContextoSala }) {
     lecturas: [lecturaIoT],
     estado,
     consultadoEn,
-  } = useTelemetriaIoT(casos[0].dispositivo, !esSimulacion);
+  } = useTelemetriaIoT(casos[0].dispositivo, !esCamaCinco);
 
   useEffect(
     () => () => {
@@ -241,23 +194,25 @@ function SalaUci({ contexto }: { contexto?: ContextoSala }) {
     []
   );
 
-  const lectura = esSimulacion ? simulacion.lectura : lecturaIoT;
-  const sinConexion = !esSimulacion && estado === 'sin-conexion';
-  const fase = esSimulacion ? simulacion.fase : undefined;
+  const lectura = esCamaCinco ? senal.lectura : lecturaIoT;
+  const sinConexion = !esCamaCinco && estado === 'sin-conexion';
+  const fase = esCamaCinco && lectura ? senal.fase : undefined;
   const lecturaAnterior = fase === 'interrumpida' || fase === 'reconectando';
-  const monitorAbierto = esSimulacion || monitorSeleccionado;
+  const monitorAbierto = esCamaCinco || monitorSeleccionado;
   const desactualizada = Boolean(
-    !esSimulacion && lecturaIoT && consultadoEn - Date.parse(lecturaIoT.timestamp) >= 15_000
+    !esCamaCinco && lecturaIoT && consultadoEn - Date.parse(lecturaIoT.timestamp) >= 15_000
   );
   const estadoVisible = fase
-    ? estadoPractica[fase]
-    : sinConexion
-      ? 'Sin conexión'
-      : desactualizada
-        ? 'Datos desactualizados'
-        : lectura
-          ? 'Telemetría activa'
-          : 'Esperando datos';
+    ? estadoSenal[fase]
+    : esCamaCinco
+      ? 'Sin paciente derivado'
+      : sinConexion
+        ? 'Sin conexión'
+        : desactualizada
+          ? 'Datos desactualizados'
+          : lectura
+            ? 'Telemetría activa'
+            : 'Esperando datos';
   const pantalla: PantallaUci = {
     estado: estadoVisible,
     hora: lectura ? formatoHora.format(new Date(lectura.timestamp)) : '',
@@ -301,10 +256,10 @@ function SalaUci({ contexto }: { contexto?: ContextoSala }) {
   return (
     <main className="mx-auto max-w-7xl space-y-5 px-4 py-7 sm:px-6 sm:py-9">
       <Link
-        to={contexto?.retorno ?? (contexto?.practica ? rutaTriajeDePractica : '/dashboard')}
+        to={contexto ? '/triaje' : '/dashboard'}
         className="inline-flex rounded-sm text-sm font-semibold text-teal-700 hover:underline dark:text-teal-300"
       >
-        {contexto?.practica ? '← Volver al triaje' : '← Volver al panel'}
+        {contexto ? '← Volver al triaje' : '← Volver al panel'}
       </Link>
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -387,9 +342,8 @@ function SalaUci({ contexto }: { contexto?: ContextoSala }) {
         >
           <h2 className="text-lg font-semibold">Cama {caso.cama}</h2>
           <p className="mt-1 font-mono text-xs text-slate-600 dark:text-slate-300">
-            {!esSimulacion && 'Paciente hospitalizado · '}
+            {!esCamaCinco && 'Paciente hospitalizado · '}
             {caso.dispositivo}
-            {esSimulacion && ' · Datos simulados'}
           </p>
           {!monitorAbierto && (
             <button
@@ -435,7 +389,7 @@ function SalaUci({ contexto }: { contexto?: ContextoSala }) {
             <button
               type="button"
               disabled={fase === 'reconectando'}
-              onClick={simulacion.alternarSenal}
+              onClick={senal.alternarSenal}
               className="mt-3 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold hover:bg-slate-100 disabled:cursor-wait disabled:opacity-60 dark:border-slate-600 dark:hover:bg-slate-800"
             >
               {accionSenal[fase]}
@@ -445,7 +399,7 @@ function SalaUci({ contexto }: { contexto?: ContextoSala }) {
 
         <section
           aria-label="Sala de cuidados intensivos"
-          className={`overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900 ${esSimulacion ? 'lg:order-first' : 'order-first'}`}
+          className={`overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900 ${esCamaCinco ? 'lg:order-first' : 'order-first'}`}
         >
           <LimiteEscena alternativa={<AvisoWebGL />}>
             <div className="h-80 max-h-[660px] bg-slate-800 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-400 sm:h-[55vh] sm:min-h-80">
@@ -462,7 +416,7 @@ function SalaUci({ contexto }: { contexto?: ContextoSala }) {
                       fase
                         ? {
                             estado: fase === 'recuperada' ? 'activa' : fase,
-                            onPulsar: simulacion.alternarSenal,
+                            onPulsar: senal.alternarSenal,
                           }
                         : undefined
                     }
