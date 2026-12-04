@@ -29,7 +29,7 @@ const estados = {
   estable: 'Estable',
 };
 const destinos: Record<Urgencia, string> = {
-  ALTA: 'Emergencia / UCI · Cama 5',
+  ALTA: 'Emergencia · Ingreso propuesto a UCI',
   MEDIA: 'Observación',
   BAJA: 'Consulta general',
   NULA: 'Alta con orientación',
@@ -367,8 +367,6 @@ export function HojaTriaje({ consulta, dispatch, ocupado, voz, avisoVoz, ...acci
       etapa === 'fin' &&
       (urgencia === 'ALTA' ? (
         <Boton onClick={acciones.onUci}>Continuar en la UCI</Boton>
-      ) : urgencia === 'MEDIA' ? (
-        <Boton onClick={acciones.onUci}>Seguimiento en UCI</Boton>
       ) : (
         <Boton onClick={acciones.onNuevo}>Nueva consulta</Boton>
       ));

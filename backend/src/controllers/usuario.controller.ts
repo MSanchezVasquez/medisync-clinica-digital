@@ -36,7 +36,7 @@ export const registrarUsuario = async (
         password: passwordHash,
         nombre: nombre.trim(),
         cmp: cmp ? cmp.trim() : null,
-        rol: rol === 'ADMIN' ? 'ADMIN' : 'MEDICO',
+        rol: rol === 'ADMIN' || rol === 'ENFERMERO' ? rol : 'MEDICO',
       },
       select: {
         id: true,

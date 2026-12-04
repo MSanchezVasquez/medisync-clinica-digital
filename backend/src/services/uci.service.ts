@@ -41,7 +41,7 @@ export async function ingresoBloqueado(tx: Prisma.TransactionClient, id: string)
 
 export function dniDePaciente(valor: string | null) { return /^\d{8}$/.test(valor ?? '') ? valor : null; }
 
-function lecturaInicial(t: Triaje) {
+export function lecturaInicial(t: Triaje) {
   if (t.simulado || !t.mediciones || typeof t.mediciones !== 'object' || Array.isArray(t.mediciones)) return;
   const captura = t.mediciones.monitor;
   if (!captura || typeof captura !== 'object' || Array.isArray(captura)) return;
@@ -82,6 +82,9 @@ export async function aceptarIngreso(id: string, cama: unknown, usuario: string)
   if (typeof cama !== 'number' || !camasUci.includes(cama)) throw new ErrorUci(400, 'Selecciona una cama habilitada.');
   try {
     return await prisma.$transaction(async (tx) => {
+      const referencia = await tx.ingresoUci.findUnique({ where: { id }, select: { triajeId: true } });
+      if (!referencia) throw new ErrorUci(404, 'El ingreso no existe.');
+      await bloquearTriaje(tx, referencia.triajeId);
       const ingreso = await ingresoBloqueado(tx, id);
       if (ingreso.estado === 'EN_CAMA' && ingreso.cama === cama) return ingreso;
       if (ingreso.estado !== 'PENDIENTE') throw new ErrorUci(409, 'El ingreso ya fue atendido.');

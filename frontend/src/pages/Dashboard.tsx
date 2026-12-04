@@ -4,10 +4,12 @@ import { toast } from 'sonner';
 import { leerConsulta, nombresEtapas, quitarCheckpoint } from '../services/triajeEstado';
 import { API } from '../services/api';
 import { rutaUciDesdeTriaje } from '../services/flujoTriajeUci';
+import { mensajeUci, perfilUci, permiteGestionarUci, uci, type SalaUci } from '../services/uciApi';
 import { descargarInformeTriaje } from '../utils/informeTriaje';
 
 type Triaje = {
   id: string;
+  simulado?: boolean;
   nombreCompleto?: string;
   telefono?: string;
   dni?: string;
@@ -25,6 +27,8 @@ type Triaje = {
 export const Dashboard = () => {
   const navigate = useNavigate();
   const [metricas, setMetricas] = useState({ pacientesHoy: 0, urgenciasAltas: 0 });
+  const [sala, setSala] = useState<SalaUci>();
+  const [proponiendo, setProponiendo] = useState<string>();
   const [historial, setHistorial] = useState<Triaje[]>([]);
   const [cargando, setCargando] = useState(true);
   const [estadoIA, setEstadoIA] = useState<'Comprobando' | 'Activo' | 'No disponible'>(
@@ -102,6 +106,42 @@ export const Dashboard = () => {
       });
     return () => window.clearTimeout(tareaInicial);
   }, [cargar]);
+
+  useEffect(() => {
+    const abort = new AbortController();
+    let siguiente = 0;
+    async function consultar() {
+      try {
+        const datos = await uci<SalaUci>('/sala', { signal: abort.signal });
+        if (!abort.signal.aborted) setSala(datos);
+      } catch {
+        if (!abort.signal.aborted) setSala(undefined);
+      } finally {
+        if (!abort.signal.aborted) siguiente = window.setTimeout(consultar, 5000);
+      }
+    }
+    void consultar();
+    return () => {
+      abort.abort();
+      window.clearTimeout(siguiente);
+    };
+  }, []);
+
+  const ocupadas = sala?.camas.flatMap(({ ingreso }) => (ingreso ? [ingreso] : [])) ?? [];
+  const activosUci = new Set([...ocupadas, ...(sala?.cola ?? [])].map(({ triajeId }) => triajeId));
+  const puedeProponer = permiteGestionarUci(perfilUci().rol);
+
+  async function proponer(triajeId: string) {
+    setProponiendo(triajeId);
+    try {
+      await uci('/ingresos', { method: 'POST', body: JSON.stringify({ triajeId }) });
+      navigate(rutaUciDesdeTriaje(triajeId));
+    } catch (error) {
+      toast.error(mensajeUci(error));
+    } finally {
+      setProponiendo(undefined);
+    }
+  }
 
   const eliminarTriaje = async (id: string) => {
     if (!confirm('¿Está seguro de eliminar este registro de triaje?')) return;
@@ -215,7 +255,15 @@ export const Dashboard = () => {
               to="/uci-virtual"
               className="rounded-lg border border-teal-600 px-3 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50 dark:text-teal-100 dark:hover:bg-teal-950"
             >
-              Entrar a la UCI virtual
+              {sala
+                ? 'UCI: ' +
+                  ocupadas.length +
+                  '/' +
+                  sala.capacidad +
+                  ' camas · ' +
+                  sala.cola.length +
+                  ' en cola'
+                : 'Entrar a la UCI virtual'}
             </Link>
           </div>
         </div>
@@ -276,12 +324,28 @@ export const Dashboard = () => {
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2 shrink-0 items-start">
-                      <Link
-                        to={rutaUciDesdeTriaje(t.id)}
-                        className="rounded-lg border border-teal-200 px-3 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50 dark:border-teal-800 dark:text-teal-300 dark:hover:bg-teal-950"
-                      >
-                        Abrir en UCI
-                      </Link>
+                      {!t.simulado && (t.urgencia === 'ALTA' || activosUci.has(t.id)) && (
+                        <Link
+                          to={rutaUciDesdeTriaje(t.id)}
+                          className="rounded-lg border border-teal-200 px-3 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50 dark:border-teal-800 dark:text-teal-300 dark:hover:bg-teal-950"
+                        >
+                          Abrir en UCI
+                        </Link>
+                      )}
+                      {!t.simulado &&
+                        t.urgencia === 'MEDIA' &&
+                        puedeProponer &&
+                        sala &&
+                        !activosUci.has(t.id) && (
+                          <button
+                            type="button"
+                            disabled={!!proponiendo}
+                            onClick={() => void proponer(t.id)}
+                            className="rounded-lg border border-teal-200 px-3 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50 disabled:opacity-50 dark:border-teal-800 dark:text-teal-300"
+                          >
+                            {proponiendo === t.id ? 'Enviando…' : 'Proponer ingreso a UCI'}
+                          </button>
+                        )}
                       <button
                         onClick={() =>
                           descargarInformeTriaje({

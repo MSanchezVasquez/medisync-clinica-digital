@@ -2,6 +2,8 @@ import { type Request, type Response } from 'express';
 import { notificarAgenteNoCode } from '../services/nocode.service.js';
 import { prisma } from '../lib/prisma.js';
 import { Prisma } from '@prisma/client';
+import { bloquearTriaje, ErrorUci } from '../services/uci.service.js';
+import { sincronizarIngresoDeTriaje } from '../services/triajeUci.service.js';
 
 function capturaIngreso(valor: unknown): Prisma.InputJsonObject | undefined {
   if (!valor || typeof valor !== 'object') return;
@@ -153,7 +155,8 @@ export const crearTriaje = async (
       return;
     }
 
-    const nuevoTriaje = await prisma.triaje.create({
+    const nuevoTriaje = await prisma.$transaction(async (tx) => {
+      const triaje = await tx.triaje.create({
       data: {
         ...(consultaId ? { id: consultaId } : {}),
         nombreCompleto: nombreCompleto?.trim() || null,
@@ -170,6 +173,9 @@ export const crearTriaje = async (
         recomendacion: recomendacion.trim(),
         medicoId: usuario?.id || null,
       },
+      });
+      await sincronizarIngresoDeTriaje(tx, triaje);
+      return triaje;
     });
 
     // 🚀 Integración del Agente No-Code operativo
@@ -218,19 +224,17 @@ export const actualizarTriaje = async (
       recomendacion,
     } = req.body;
 
-    const existe = await prisma.triaje.findUnique({ where: { id } });
-    if (!existe) {
-      res.status(404).json({ error: 'El triaje solicitado no existe.' });
-      return;
-    }
-
     const captura = capturaIngreso(mediciones);
     if (mediciones != null && !captura) {
       res.status(400).json({ error: 'La captura de ingreso contiene datos inválidos.' });
       return;
     }
 
-    const triajeActualizado = await prisma.triaje.update({
+    const triajeActualizado = await prisma.$transaction(async (tx) => {
+      await bloquearTriaje(tx, id);
+      const existe = await tx.triaje.findUnique({ where: { id } });
+      if (!existe) throw new ErrorUci(404, 'El triaje solicitado no existe.');
+      const triaje = await tx.triaje.update({
       where: { id },
       data: {
         nombreCompleto: nombreCompleto ? String(nombreCompleto).trim() : null,
@@ -250,10 +254,17 @@ export const actualizarTriaje = async (
           ? String(recomendacion).trim()
           : existe.recomendacion,
       },
+      });
+      await sincronizarIngresoDeTriaje(tx, triaje);
+      return triaje;
     });
 
     res.json(triajeActualizado);
   } catch (error) {
+    if (error instanceof ErrorUci) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
     console.error('❌ Error al actualizar triaje:', error);
     res.status(500).json({ error: 'Error interno al actualizar el triaje.' });
   }
@@ -266,23 +277,21 @@ export const eliminarTriaje = async (
   try {
     const id = String(req.params.id);
 
-    const triaje = await prisma.triaje.findUnique({
-      where: { id },
-    });
-
-    if (!triaje) {
-      res
-        .status(404)
-        .json({ error: 'El triaje no existe o ya fue eliminado.' });
-      return;
-    }
-
-    await prisma.triaje.delete({
-      where: { id },
+    await prisma.$transaction(async (tx) => {
+      await bloquearTriaje(tx, id);
+      const triaje = await tx.triaje.findUnique({ where: { id }, select: { id: true } });
+      if (!triaje) throw new ErrorUci(404, 'El triaje no existe o ya fue eliminado.');
+      const ocupado = await tx.ingresoUci.findFirst({ where: { triajeId: id, estado: 'EN_CAMA' }, select: { id: true } });
+      if (ocupado) throw new ErrorUci(409, 'Egresa al paciente de la UCI antes de eliminar su triaje.');
+      await tx.triaje.delete({ where: { id } });
     });
 
     res.json({ mensaje: 'Triaje clínico eliminado correctamente.' });
   } catch (error) {
+    if (error instanceof ErrorUci) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
     console.error('Error al eliminar triaje:', error);
     res.status(500).json({ error: 'Error interno al eliminar el triaje.' });
   }
