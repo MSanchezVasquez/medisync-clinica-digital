@@ -1,9 +1,12 @@
+import { setTimeout as esperar } from 'node:timers/promises';
 import { obtenerPrompt } from "./promptLibrary.js";
 import type { DiagnosticoIA, TecnicaPrompt, Urgencia } from "./types.js";
 
 const URGENCIAS: Urgencia[] = ["ALTA", "MEDIA", "BAJA", "NULA"];
 const MAX_SINTOMAS = 3000;
 const origenGemini = 'https://generativelanguage.googleapis.com/v1beta/';
+const esperaPredeterminada = 65_000;
+const pausaReintento = 450;
 export const modeloGeminiPredeterminado = 'gemini-3.8-flash';
 
 export type MotivoIA = 'sin_clave' | 'clave_invalida' | 'modelo_no_disponible' |
@@ -85,7 +88,16 @@ function errorHttp(http: number, body: unknown) {
     return new ErrorIA('AUTENTICACION', 503, 'Gemini rechazó la clave o los permisos del proyecto.', proveedor);
   if (http === 400)
     return new ErrorIA('RESPUESTA_INVALIDA', 502, 'Gemini rechazó el formato de la solicitud.', proveedor);
+  if (http === 504 || codigo === 'DEADLINE_EXCEEDED')
+    return new ErrorIA('TIMEOUT', 504, 'Gemini tardó demasiado en responder.', proveedor);
+  if (http === 503 || codigo === 'UNAVAILABLE')
+    return new ErrorIA('CONEXION', 503, 'Gemini está temporalmente saturado. Puedes reintentar con los datos de esta consulta.', proveedor);
   return new ErrorIA('CONEXION', 502, 'Gemini no pudo procesar la solicitud.', proveedor);
+}
+
+function errorTemporal(error: ErrorIA) {
+  return error.codigo === 'TIMEOUT' || (error.codigo === 'CONEXION' &&
+    (!error.proveedor || [500, 502, 503, 504].includes(error.proveedor.http)));
 }
 
 const esquema = {
@@ -102,29 +114,41 @@ const esquema = {
 export class AiService {
   private readonly apiKey: string;
   private readonly modelo: string;
+  private readonly alternativo: string;
+  private readonly limite: number;
   private cache?: { valor: EstadoIA; hasta: number };
   private comprobando: Promise<EstadoIA> | undefined;
 
   constructor(
     apiKey = process.env.GEMINI_API_KEY ?? '',
     modelo = process.env.GEMINI_MODEL ?? modeloGeminiPredeterminado,
-    private readonly timeoutMs = Number(process.env.AI_TIMEOUT_MS || 30000),
+    timeoutMs = Number(process.env.AI_TIMEOUT_MS || esperaPredeterminada),
     private readonly solicitar: typeof fetch = fetch,
+    alternativo = process.env.GEMINI_FALLBACK_MODEL ?? '',
   ) {
     this.apiKey = variable(apiKey);
     this.modelo = variable(modelo).replace(/^models\//, '') || modeloGeminiPredeterminado;
+    const respaldo = variable(alternativo).replace(/^models\//, '');
+    this.alternativo = respaldo === this.modelo ? '' : respaldo;
+    this.limite = Number.isFinite(timeoutMs) && timeoutMs >= 1
+      ? Math.min(Math.floor(timeoutMs), 120_000) : esperaPredeterminada;
   }
 
-  private async proveedor(recurso: string, body?: object) {
+  private async proveedor(recurso: string, signal: AbortSignal, body?: object) {
     if (!this.apiKey) throw new ErrorIA('CONFIGURACION', 503, 'El servidor no tiene configurada la API key de Gemini.');
-    const timeout = Number.isFinite(this.timeoutMs) && this.timeoutMs > 0 ? Math.min(this.timeoutMs, 120000) : 30000;
+    signal.throwIfAborted();
     const respuesta = await this.solicitar(origenGemini + recurso, {
       method: body ? 'POST' : 'GET',
       headers: { 'x-goog-api-key': this.apiKey, ...(body && { 'Content-Type': 'application/json' }) },
       ...(body && { body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(timeout),
+      signal,
+      redirect: 'error',
     });
-    const json: unknown = await respuesta.json().catch(() => null);
+    const json: unknown = await respuesta.json().catch(() => {
+      signal.throwIfAborted();
+      return null;
+    });
+    signal.throwIfAborted();
     if (!respuesta.ok) throw errorHttp(respuesta.status, json);
     if (!json) throw new ErrorIA('RESPUESTA_INVALIDA', 502, 'Gemini devolvió una respuesta inválida.');
     return json;
@@ -139,7 +163,8 @@ export class AiService {
   private async comprobar(): Promise<EstadoIA> {
     let valor: EstadoIA;
     try {
-      const modelo = await this.proveedor('models/' + encodeURIComponent(this.modelo)) as {
+      const modelo = await this.proveedor('models/' + encodeURIComponent(this.modelo),
+        AbortSignal.timeout(Math.min(10_000, this.limite))) as {
         supportedGenerationMethods?: string[];
       };
       if (!modelo.supportedGenerationMethods?.includes('generateContent'))
@@ -159,25 +184,46 @@ export class AiService {
     this.cache = { valor, hasta: Date.now() + 60_000 };
   }
 
+  private async generar(modelo: string, prompt: string, signal: AbortSignal) {
+    const resultado = await this.proveedor('models/' + encodeURIComponent(modelo) + ':generateContent', signal, {
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { responseMimeType: 'application/json', responseSchema: esquema },
+    }) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
+    const salida = parsearRespuestaIA(resultado.candidates?.[0]?.content?.parts
+      ?.filter((parte) => !parte.thought).map((parte) => parte.text ?? '').join('') ?? '');
+    return { ...salida, modelo };
+  }
+
   async evaluar(
     sintomasEntrada: unknown,
     tecnica: TecnicaPrompt = 'few-shot',
     mediciones?: string,
-  ): Promise<DiagnosticoIA> {
+    cancelacion?: AbortSignal,
+  ): Promise<DiagnosticoIA & { modelo: string }> {
     const sintomas = validarSintomas(sintomasEntrada);
     const prompt = obtenerPrompt(tecnica).construir(sintomas, mediciones);
+    const inicio = performance.now();
+    const vencimiento = AbortSignal.timeout(this.limite);
+    const signal = cancelacion ? AbortSignal.any([cancelacion, vencimiento]) : vencimiento;
+    // Reserva tiempo para el modelo alternativo dentro del mismo plazo total.
+    const primerIntento = this.alternativo
+      ? AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, Math.floor(this.limite / 2)))])
+      : signal;
     try {
-      const resultado = await this.proveedor('models/' + encodeURIComponent(this.modelo) + ':generateContent', {
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: 'application/json', responseSchema: esquema },
-      }) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
-      const salida = parsearRespuestaIA(resultado.candidates?.[0]?.content?.parts
-        ?.filter((parte) => !parte.thought).map((parte) => parte.text ?? '').join('') ?? '');
+      const salida = await this.generar(this.modelo, prompt, primerIntento).catch(async (error: unknown) => {
+        const causa = normalizarErrorProveedor(error);
+        const pausa = pausaReintento + Math.floor(Math.random() * 150);
+        if (signal.aborted || !errorTemporal(causa) || performance.now() - inicio + pausa >= this.limite)
+          throw causa;
+        await esperar(pausa, undefined, { signal });
+        return this.generar(this.alternativo || this.modelo, prompt, signal);
+      });
       this.registrarEstado({ estado: 'activo', activo: true });
       return salida;
     } catch (error) {
-      const causa = normalizarErrorProveedor(error);
-      this.registrarEstado({ estado: 'inactivo', activo: false, motivo: motivoIa(causa) });
+      const causa = normalizarErrorProveedor(signal.aborted ? signal.reason : error);
+      if (!cancelacion?.aborted)
+        this.registrarEstado({ estado: 'inactivo', activo: false, motivo: motivoIa(causa) });
       throw causa;
     }
   }

@@ -80,3 +80,64 @@ test('verifica el modelo, cachea el estado y exige respuesta estructurada', asyn
   await assert.rejects(() => servicio.evaluar('dolor leve'), (error: ErrorIA) => error.codigo === 'RESPUESTA_INVALIDA');
   assert.deepEqual(await servicio.estado(), { estado: 'inactivo', activo: false, motivo: 'respuesta_invalida' });
 });
+
+test('recupera un 503 con un único intento en el modelo alternativo', async () => {
+  const solicitudes: { url: string; cuerpo: RequestInit['body'] }[] = [];
+  const servicio = new AiService('clave-de-prueba', 'gemini-principal', 2500, async (url, req) => {
+    solicitudes.push({ url: String(url), cuerpo: req?.body });
+    if (solicitudes.length === 1)
+      return Response.json({ error: { status: 'UNAVAILABLE' } }, { status: 503 });
+    return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({
+      urgencia: 'BAJA', especialidad: 'Medicina general', recomendacion: 'Evaluación de prueba.', motivo: 'Caso sintético.',
+    }) }] } }] });
+  }, 'models/gemini-alternativo');
+
+  const respuesta = await servicio.evaluar('dolor leve');
+  assert.equal(respuesta.modelo, 'gemini-alternativo');
+  assert.equal(solicitudes.length, 2);
+  const [principal, alternativo] = solicitudes;
+  assert.ok(principal && alternativo);
+  assert.match(principal.url, /gemini-principal:generateContent$/);
+  assert.match(alternativo.url, /gemini-alternativo:generateContent$/);
+  assert.equal(alternativo.cuerpo, principal.cuerpo);
+  assert.equal((await servicio.estado()).activo, true);
+});
+
+test('respeta la cuota y conserva el error original sin llamar a otro modelo', async () => {
+  let solicitudes = 0;
+  const servicio = new AiService('clave-de-prueba', 'gemini-principal', 2500, async () => {
+    solicitudes++;
+    return Response.json({ error: { status: 'RESOURCE_EXHAUSTED' } }, { status: 429 });
+  }, 'gemini-alternativo');
+  await assert.rejects(() => servicio.evaluar('dolor leve'), (error: ErrorIA) => error.status === 429);
+  assert.equal(solicitudes, 1);
+});
+
+test('cancela el reintento si se cierra la solicitud', async () => {
+  let solicitudes = 0;
+  const cancelacion = new AbortController();
+  const servicio = new AiService('clave-de-prueba', 'gemini-principal', 2500, async () => {
+    solicitudes++;
+    setTimeout(() => cancelacion.abort(), 5);
+    return Response.json({ error: { status: 'UNAVAILABLE' } }, { status: 503 });
+  }, 'gemini-alternativo');
+  await assert.rejects(() => servicio.evaluar('dolor leve', 'few-shot', undefined, cancelacion.signal));
+  assert.equal(solicitudes, 1);
+});
+
+test('devuelve 504 si vence el plazo mientras se lee el cuerpo de Gemini', async () => {
+  const servicio = new AiService('clave-de-prueba', 'gemini-principal', 60, async (_url, req) => {
+    const body = new ReadableStream({
+      start(controller) {
+        const demora = setTimeout(() => controller.close(), 400);
+        req?.signal?.addEventListener('abort', () => {
+          clearTimeout(demora);
+          controller.error(req.signal?.reason);
+        }, { once: true });
+      },
+    });
+    return new Response(body);
+  }, '');
+  await assert.rejects(() => servicio.evaluar('dolor leve'), (error: ErrorIA) =>
+    error.codigo === 'TIMEOUT' && error.status === 504);
+});

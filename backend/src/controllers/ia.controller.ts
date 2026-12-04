@@ -42,9 +42,16 @@ export const evaluarIa = async (req: Request, res: Response): Promise<void> => {
       .json({ error: "La técnica debe ser zero-shot, one-shot o few-shot." });
     return;
   }
+  const cancelacion = new AbortController();
+  const cancelar = () => { if (!res.writableEnded) cancelacion.abort(); };
+  res.once('close', cancelar);
+  if (res.destroyed) cancelar();
   try {
     const tecnica = tecnicaSolicitada as TecnicaPrompt;
-    const respuesta = await aiService.evaluar(req.body?.sintomas, tecnica, contextoMediciones(req.body?.contexto));
+    const respuesta = await aiService.evaluar(
+      req.body?.sintomas, tecnica, contextoMediciones(req.body?.contexto), cancelacion.signal,
+    );
+    if (cancelacion.signal.aborted) return;
     res.json({
       ...respuesta,
       tecnica,
@@ -52,6 +59,8 @@ export const evaluarIa = async (req: Request, res: Response): Promise<void> => {
         ?.id,
     });
   } catch (error) {
-    responderErrorIa(res, error);
+    if (!cancelacion.signal.aborted) responderErrorIa(res, error);
+  } finally {
+    res.off('close', cancelar);
   }
 };
