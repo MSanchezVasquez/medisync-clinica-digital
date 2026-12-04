@@ -207,9 +207,6 @@ importers:
 
   .:
     dependencies:
-      '@google/generative-ai':
-        specifier: ^0.24.1
-        version: 0.24.1
       '@prisma/adapter-pg':
         specifier: ^7.10.0
         version: 7.10.0
@@ -438,8 +435,6 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@google/generative-ai@0.24.1':
-    resolution: {integrity: sha512-MqO+MLfM6kjxcKoy0p1wRzG3b4ZZXtPI+z2IE26UogS2Cm/XHO+7gGRBh6gcJsOiIVoH93UwKvW4HdgiOZCy9Q==}
     engines: {node: '>=18.0.0'}
 
   '@prisma/adapter-pg@7.10.0':
@@ -1692,8 +1687,6 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
-
-  '@google/generative-ai@0.24.1': {}
 
   '@prisma/adapter-pg@7.10.0':
     dependencies:

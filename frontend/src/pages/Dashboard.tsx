@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { useTelemetriaIoT } from '../hooks/useTelemetriaIoT';
+import { leerConsulta, nombresEtapas, quitarCheckpoint } from '../services/triajeEstado';
 import { API } from '../services/api';
 import { rutaUciDesdeTriaje } from '../services/flujoTriajeUci';
+import { mensajeUci, perfilUci, permiteGestionarUci, uci, type SalaUci } from '../services/uciApi';
 import { descargarInformeTriaje } from '../utils/informeTriaje';
 
 type Triaje = {
   id: string;
+  simulado?: boolean;
   nombreCompleto?: string;
   telefono?: string;
   dni?: string;
@@ -25,12 +27,16 @@ type Triaje = {
 export const Dashboard = () => {
   const navigate = useNavigate();
   const [metricas, setMetricas] = useState({ pacientesHoy: 0, urgenciasAltas: 0 });
+  const [sala, setSala] = useState<SalaUci>();
+  const [proponiendo, setProponiendo] = useState<string>();
   const [historial, setHistorial] = useState<Triaje[]>([]);
   const [cargando, setCargando] = useState(true);
   const [estadoIA, setEstadoIA] = useState<'Comprobando' | 'Activo' | 'No disponible'>(
     'Comprobando'
   );
-  const { lecturas: telemetriaIoT } = useTelemetriaIoT();
+  const [motivoIA, setMotivoIA] = useState<string>();
+  const [checkpoint] = useState(leerConsulta);
+  const consulta = checkpoint?.etapa === 'fin' ? null : checkpoint;
 
   const cargar = useCallback(async () => {
     const token = localStorage.getItem('medisync_token');
@@ -89,10 +95,53 @@ export const Dashboard = () => {
   useEffect(() => {
     const tareaInicial = window.setTimeout(() => void cargar(), 0);
     fetch(`${API}/estado-ia`)
-      .then((r) => setEstadoIA(r.ok ? 'Activo' : 'No disponible'))
-      .catch(() => setEstadoIA('No disponible'));
+      .then(async (r) => {
+        const datos = await r.json();
+        setEstadoIA(datos.estado === 'activo' || datos.activo ? 'Activo' : 'No disponible');
+        setMotivoIA(typeof datos.motivo === 'string' ? datos.motivo : undefined);
+      })
+      .catch(() => {
+        setEstadoIA('No disponible');
+        setMotivoIA('red');
+      });
     return () => window.clearTimeout(tareaInicial);
   }, [cargar]);
+
+  useEffect(() => {
+    const abort = new AbortController();
+    let siguiente = 0;
+    async function consultar() {
+      try {
+        const datos = await uci<SalaUci>('/sala', { signal: abort.signal });
+        if (!abort.signal.aborted) setSala(datos);
+      } catch {
+        if (!abort.signal.aborted) setSala(undefined);
+      } finally {
+        if (!abort.signal.aborted) siguiente = window.setTimeout(consultar, 5000);
+      }
+    }
+    void consultar();
+    return () => {
+      abort.abort();
+      window.clearTimeout(siguiente);
+    };
+  }, []);
+
+  const ocupadas = sala?.camas.flatMap(({ ingreso }) => (ingreso ? [ingreso] : [])) ?? [];
+  const activosUci = new Set([...ocupadas, ...(sala?.cola ?? [])].map(({ triajeId }) => triajeId));
+  const puedeProponer = permiteGestionarUci(perfilUci().rol);
+
+  async function proponer(triajeId: string) {
+    setProponiendo(triajeId);
+    try {
+      await uci('/ingresos', { method: 'POST', body: JSON.stringify({ triajeId }) });
+      navigate(rutaUciDesdeTriaje(triajeId));
+    } catch (error) {
+      toast.error(mensajeUci(error));
+    } finally {
+      setProponiendo(undefined);
+    }
+  }
 
   const eliminarTriaje = async (id: string) => {
     if (!confirm('¿Está seguro de eliminar este registro de triaje?')) return;
@@ -131,7 +180,10 @@ export const Dashboard = () => {
           <p className="text-sm text-slate-500 mt-1">Resumen operativo e historial de pacientes.</p>
         </div>
         <button
-          onClick={() => navigate('/triaje')}
+          onClick={() => {
+            quitarCheckpoint();
+            navigate('/triaje');
+          }}
           className="bg-linear-to-r from-teal-600 to-cyan-600 text-white font-semibold px-5 py-3 rounded-xl shadow-lg cursor-pointer"
         >
           Nueva consulta
@@ -161,75 +213,60 @@ export const Dashboard = () => {
           >
             {estadoIA}
           </p>
+          {motivoIA && (
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+              {(
+                {
+                  sin_clave: 'Falta configurar la clave de Gemini.',
+                  clave_invalida: 'Gemini rechazó el acceso.',
+                  modelo_no_disponible: 'El modelo no está disponible.',
+                  cuota_excedida: 'Se alcanzó la cuota de Gemini.',
+                  red: 'No se pudo conectar con Gemini.',
+                  respuesta_invalida: 'Gemini devolvió una respuesta inválida.',
+                } as Record<string, string>
+              )[motivoIA] ?? 'Gemini no está disponible.'}
+            </p>
+          )}
         </div>
       </div>
 
-      {/* BLOQUE INDEPENDIENTE 1: Monitoreo IoT en Tiempo Real (Camas UCI) */}
-      <section className="bg-white/90 dark:bg-slate-900/90 rounded-2xl border border-white dark:border-slate-800 shadow-xl overflow-hidden p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4 border-b border-slate-200 dark:border-slate-800 pb-3">
-          <div className="flex items-center gap-3">
-            <span className="w-3.5 h-3.5 bg-emerald-500 rounded-full animate-pulse" />
-            <h3 className="text-xl font-bold">Monitoreo IoT en Tiempo Real (Camas UCI)</h3>
+      <section aria-labelledby="sala-triaje" className={tarjeta}>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h3 id="sala-triaje" className="text-xl font-bold">
+              Sala de triaje
+            </h3>
+            <p role="status" className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+              {consulta
+                ? 'Paciente en curso — ' + nombresEtapas[consulta.etapa]
+                : 'Sin paciente en curso'}
+            </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-xs bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 px-3 py-1 rounded-full font-semibold">
-              Dispositivo Activo
-            </span>
+          <div className="flex flex-wrap gap-2">
+            {consulta && (
+              <Link
+                to="/triaje"
+                className="rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-600"
+              >
+                Continuar consulta
+              </Link>
+            )}
             <Link
               to="/uci-virtual"
-              className="rounded-lg border border-teal-200 px-3 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50 dark:border-teal-800 dark:text-teal-300 dark:hover:bg-teal-900/40"
+              className="rounded-lg border border-teal-600 px-3 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50 dark:text-teal-100 dark:hover:bg-teal-950"
             >
-              Entrar a la UCI virtual
+              {sala
+                ? 'UCI: ' +
+                  ocupadas.length +
+                  '/' +
+                  sala.capacidad +
+                  ' camas · ' +
+                  sala.cola.length +
+                  ' en cola'
+                : 'Entrar a la UCI virtual'}
             </Link>
           </div>
         </div>
-
-        {telemetriaIoT.length === 0 ? (
-          <div className="text-center py-8 text-slate-500">
-            <p className="font-semibold">Esperando telemetría del dispositivo simulado...</p>
-            <p className="text-xs mt-1">Ejecute el script del emulador IoT en su terminal.</p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between text-sm text-slate-400 px-1">
-              <span>
-                Nodo / Ubicación:{' '}
-                <strong className="text-slate-200">{telemetriaIoT[0].paciente}</strong>
-              </span>
-              <span>
-                ID Dispositivo:{' '}
-                <strong className="text-slate-200">{telemetriaIoT[0].dispositivoId}</strong>
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-                <p className="text-xs text-slate-400 font-semibold uppercase">Pulso Cardíaco</p>
-                <p className="text-3xl font-bold text-teal-600 mt-1">
-                  {telemetriaIoT[0].frecuenciaCardiaca}{' '}
-                  <span className="text-sm font-normal text-slate-500">bpm</span>
-                </p>
-              </div>
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-                <p className="text-xs text-slate-400 font-semibold uppercase">
-                  Temperatura Corporal
-                </p>
-                <p className="text-3xl font-bold text-amber-600 mt-1">
-                  {telemetriaIoT[0].temperatura}{' '}
-                  <span className="text-sm font-normal text-slate-500">°C</span>
-                </p>
-              </div>
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-                <p className="text-xs text-slate-400 font-semibold uppercase">
-                  Saturación de Oxígeno (SpO2)
-                </p>
-                <p className="text-3xl font-bold text-blue-600 mt-1">
-                  {telemetriaIoT[0].spo2}{' '}
-                  <span className="text-sm font-normal text-slate-500">%</span>
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
       </section>
 
       {/* BLOQUE INDEPENDIENTE 2: Historial de Triajes */}
@@ -287,12 +324,28 @@ export const Dashboard = () => {
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2 shrink-0 items-start">
-                      <Link
-                        to={rutaUciDesdeTriaje(t.id)}
-                        className="rounded-lg border border-teal-200 px-3 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50 dark:border-teal-800 dark:text-teal-300 dark:hover:bg-teal-950"
-                      >
-                        Practicar en UCI
-                      </Link>
+                      {!t.simulado && (t.urgencia === 'ALTA' || activosUci.has(t.id)) && (
+                        <Link
+                          to={rutaUciDesdeTriaje(t.id)}
+                          className="rounded-lg border border-teal-200 px-3 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50 dark:border-teal-800 dark:text-teal-300 dark:hover:bg-teal-950"
+                        >
+                          Abrir en UCI
+                        </Link>
+                      )}
+                      {!t.simulado &&
+                        t.urgencia === 'MEDIA' &&
+                        puedeProponer &&
+                        sala &&
+                        !activosUci.has(t.id) && (
+                          <button
+                            type="button"
+                            disabled={!!proponiendo}
+                            onClick={() => void proponer(t.id)}
+                            className="rounded-lg border border-teal-200 px-3 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50 disabled:opacity-50 dark:border-teal-800 dark:text-teal-300"
+                          >
+                            {proponiendo === t.id ? 'Enviando…' : 'Proponer ingreso a UCI'}
+                          </button>
+                        )}
                       <button
                         onClick={() =>
                           descargarInformeTriaje({
@@ -322,7 +375,11 @@ export const Dashboard = () => {
                         Descargar informe
                       </button>
                       <button
-                        onClick={() => navigate('/triaje', { state: { triajeEditar: t } })}
+                        onClick={() =>
+                          navigate('/triaje', {
+                            state: { triajeEditar: t, entrada: crypto.randomUUID() },
+                          })
+                        }
                         className="px-3 py-2 rounded-lg bg-blue-100 hover:bg-blue-200 text-blue-700 text-sm font-semibold cursor-pointer"
                       >
                         Editar

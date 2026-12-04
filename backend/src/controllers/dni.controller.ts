@@ -28,7 +28,7 @@ export const consultarDni = async (
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36',
       Accept: 'text/html,application/xhtml+xml',
     };
-    const inicial = await fetch(url, { headers });
+    const inicial = await fetch(url, { headers, signal: AbortSignal.timeout(5000) });
     if (!inicial.ok) {
       throw new Error('No se pudo iniciar sesión con el servicio de DNI.');
     }
@@ -53,6 +53,7 @@ export const consultarDni = async (
       method: 'POST',
       headers: { ...headers, Referer: url, Cookie: cookies },
       body: formulario,
+      signal: AbortSignal.timeout(5000),
     });
 
     if (!respuesta.ok) {
@@ -80,17 +81,7 @@ export const consultarDni = async (
       return;
     }
     res.json({ nombreCompleto });
-  } catch (error) {
-    console.warn(
-      '⚠️ Aviso: Scraping externo de DNI bloqueado en la nube. Activando modo de respaldo:',
-      error,
-    );
-
-    const nombreSimulado =
-      dni === '76305255'
-        ? 'MOISES SANCHEZ VASQUEZ'
-        : `PACIENTE REGISTRADO DNI ${dni}`;
-
-    res.json({ nombreCompleto: nombreSimulado });
+  } catch {
+    res.status(503).json({ error: 'No se pudo consultar el DNI. Escribe el nombre del paciente.' });
   }
 };

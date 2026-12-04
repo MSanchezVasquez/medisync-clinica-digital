@@ -1,13 +1,13 @@
 # MediSync Perú - Sistema de Triaje & Telemetría UCI 🚀
 
-> **Plataforma médica de grado clínico** para la automatización de triajes hospitalarios, procesamiento asistido por Inteligencia Artificial, monitoreo IoT de constante vital biométrica y bots RPA de extracción masiva de reportes.
+> **Plataforma de apoyo al triaje** para la automatización de triajes hospitalarios, procesamiento asistido por Inteligencia Artificial, monitoreo IoT de constante vital biométrica y bots RPA de extracción masiva de reportes.
 
 ---
 
 ## 🛠️ Tecnologías y Arquitectura
 
 ### **Frontend & UI**
-* **React 18** con **TypeScript** y **Vite**
+* **React 19** con **TypeScript** y **Vite**
 * **Tailwind CSS** + **Framer Motion** (Micro-interacciones y UI en modo oscuro/claro)
 * **Sonner** (Notificaciones flotantes en tiempo real)
 
@@ -18,7 +18,7 @@
 
 ### **Automatización, IoT & IA**
 * **RPA Bot:** Playwright (Extracción autónoma e interacción con interfaz web)
-* **IoT Emulator:** Node.js Edge Script (`DISP-UCI-04` emitiendo HR, Temp, SpO2 cada 5s)
+* **IoT Emulator:** Node.js Edge Script que publica pulso, temperatura y SpO₂ para los ingresos activos.
 * **No-Code / Low-Code:** Make.com (Canal automatizado de triaje por correo electrónico)
 * **Laboratorio IA:** Streamlit + Python (Auditoría de respuestas del modelo)
 
@@ -86,7 +86,7 @@ npx tsx rpa-bot/bot_reporte.ts
 
 ### 2. Emulador de Telemetría IoT en Tiempo Real
 
-Para iniciar la transmisión continua de constantes vitales (Cama 4 - `DISP-UCI-04`):
+Configura el puente y sus credenciales según la [guía de UCI](docs/ta5-uci-virtual.md). Para iniciarlo:
 
 ```bash
 node iot-device/iot-simulador.js
@@ -105,25 +105,22 @@ streamlit run streamlit/app.py
 
 ---
 
-### 4. UCI virtual (TA5)
+### 4. Sala de triaje y UCI virtual
 
-Para seguir el recorrido completo, entra a **Triaje → Practicar con un caso ficticio**. Usa uno de los DNI de práctica, recibe al paciente y escribe sus síntomas. La ficha, el peso, la talla y los signos vitales se completan automáticamente. **Evaluar triaje** usa Gemini si está configurado. Sin Gemini, los síntomas de ejemplo de cada paciente permiten ejecutar una evaluación de demostración. La **Cama 5** parte de las mismas mediciones de ingreso.
+En Inicio, abre **Nueva consulta**. Identifica a la persona por DNI y completa su edad. El backend genera una captura automática de peso, talla y signos para la consulta. Los valores se revelan durante la antropometría y la entrevista. La evaluación usa los síntomas confirmados y la captura completa del prototipo.
 
-Desde **Monitoreo IoT → Entrar a la UCI virtual**, puedes recorrer la sala, consultar el emulador IoT de la **Cama 4** y practicar la pérdida y recuperación de señal en la **Cama 5**. La vista ofrece un modo inmersivo con un visor WebXR compatible.
-
-Para enviar lecturas a la Cama 4, ejecuta el simulador desde PowerShell con el backend local disponible en el puerto 3000. El ejercicio de la Cama 5 genera sus propias lecturas en el navegador.
-
-```powershell
-$env:IOT_API_URL = 'http://localhost:3000/api/sensores'
-node iot-device/iot-simulador.js
-```
-
-Sin `IOT_API_URL`, el simulador usa su destino desplegado. Para preparar la evidencia, consulta el [avance de la memoria técnica U5](docs/ta5-uci-virtual.md).
+Los triajes de urgencia alta llegan a la cola de UCI. Los de urgencia media requieren una propuesta del personal. **Continuar en la UCI** y **Confirmar ingreso** asignan la primera cama libre. El comando `pnpm --dir frontend run preview:local` compila y sirve la interfaz en el puerto 5192. Consulta la configuración de los equipos en la [guía de UCI](docs/ta5-uci-virtual.md).
 
 ## 🧪 Pruebas de Automatización e Integración
 
-1. **Monitoreo IoT:** Inicia el emulador IoT y abre `http://localhost:5173/dashboard`. Verás cómo los valores de *Pulso Cardíaco, Temperatura y SpO2* se actualizan dinámicamente cada 5 segundos.
+1. **Monitoreo IoT:** Inicia el emulador y selecciona una cama ocupada en la UCI virtual. Pulso, temperatura y SpO₂ se actualizan con cada lectura.
 2. **Flujo de Triaje IA:** Envía un caso sintomático desde el frontend o mediante el flujo automatizado de correo en **Make.com** para recibir la clasificación de urgencia.
 3. **Extracción RPA:** Ejecuta el comando `npx tsx rpa-bot/bot_reporte.ts` para presenciar la automatización del navegador completando credenciales y descargando informes clínicos.
 
 ---
+## Configuración de Gemini
+
+Copia backend/.env.example a backend/.env y configura GEMINI_API_KEY en el archivo local. GEMINI_MODEL elige el modelo principal. GEMINI_FALLBACK_MODEL permite indicar otro modelo disponible en tu proyecto para el único reintento ante un fallo temporal. Con un modelo alternativo, el primer intento dispone de la mitad del plazo total. AI_TIMEOUT_MS controla ese plazo, con un valor predeterminado de 65 segundos. Las variables del proceso tienen prioridad sobre el archivo local.
+
+GET /api/estado-ia comprueba el modelo en Gemini y responde con su estado y el motivo del fallo. La evaluación solicita JSON estructurado y registra códigos del proveedor sin guardar la clave ni imprimir la respuesta original. La clave local se mantiene fuera de Git.
+

@@ -30,6 +30,10 @@ model User {
 
   // Relación: Un médico puede tener múltiples triajes registrados
   triajes       Triaje[]
+  ingresosAceptados IngresoUci[] @relation("IngresoAceptado")
+  medicionesUci MedicionUci[]
+  capturasMedicion CapturaMedicion[]
+  medicionesSolicitadas IngresoUci[] @relation("MedicionSolicitada")
 }
 
 model Triaje {
@@ -39,6 +43,9 @@ model Triaje {
   edad          Int?
   peso          Float?
   altura        Float?
+  sexo          String?
+  mediciones    Json?
+  simulado      Boolean  @default(false)
   telefono      String?  // Opcional para triajes web; presente en los de WhatsApp
   sintomas      String   @db.Text
   urgencia      String
@@ -49,4 +56,74 @@ model Triaje {
   // Relación con el profesional de la salud que atiende/registra
   medicoId      String?
   medico        User?    @relation(fields: [medicoId], references: [id])
+  ingresosUci   IngresoUci[]
+}
+
+enum EstadoIngresoUci {
+  PENDIENTE
+  EN_CAMA
+  EGRESADO
+}
+
+enum OrigenIngresoUci {
+  TRIAJE_ALTA
+  PROPUESTO_MANUAL
+}
+
+enum OrigenMedicionUci {
+  SENSOR
+  MANUAL
+  AUTOMATICA
+}
+
+model CapturaMedicion {
+  id        String   @id @default(uuid())
+  usuarioId String
+  usuario   User     @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  edad      Int
+  datos     Json
+  creadaEn  DateTime @default(now())
+
+  @@index([usuarioId])
+}
+
+model IngresoUci {
+  id                  String          @id @default(uuid())
+  triajeId            String
+  triaje              Triaje          @relation(fields: [triajeId], references: [id], onDelete: Cascade)
+  pacienteDni         String?
+  estado              EstadoIngresoUci @default(PENDIENTE)
+  origen              OrigenIngresoUci
+  cama                Int?
+  creadoEn            DateTime        @default(now())
+  ingresadoEn         DateTime?
+  egresadoEn          DateTime?
+  aceptadoPorId       String?
+  aceptadoPor         User?           @relation("IngresoAceptado", fields: [aceptadoPorId], references: [id], onDelete: SetNull)
+  solicitudId         String?
+  solicitadaEn        DateTime?
+  solicitadaPorId     String?
+  solicitadaPor       User?           @relation("MedicionSolicitada", fields: [solicitadaPorId], references: [id], onDelete: SetNull)
+  mediciones          MedicionUci[]
+
+  @@index([triajeId])
+  @@index([estado, creadoEn])
+}
+
+model MedicionUci {
+  id            String           @id @default(uuid())
+  ingresoId     String
+  ingreso       IngresoUci       @relation(fields: [ingresoId], references: [id], onDelete: Cascade)
+  pulso         Float
+  temperatura   Float
+  spo2          Float
+  origen        OrigenMedicionUci
+  tomadaPorId   String?
+  tomadaPor     User?            @relation(fields: [tomadaPorId], references: [id], onDelete: SetNull)
+  tomadaEn      DateTime
+  inicial       Boolean          @default(false)
+  detalle       Json?
+  solicitudId   String?          @unique
+
+  @@index([ingresoId, tomadaEn])
 }

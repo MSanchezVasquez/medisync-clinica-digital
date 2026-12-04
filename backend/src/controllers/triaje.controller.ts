@@ -1,6 +1,52 @@
 import { type Request, type Response } from 'express';
 import { notificarAgenteNoCode } from '../services/nocode.service.js';
 import { prisma } from '../lib/prisma.js';
+import { Prisma } from '@prisma/client';
+import { bloquearTriaje, ErrorUci } from '../services/uci.service.js';
+import { sincronizarIngresoDeTriaje } from '../services/triajeUci.service.js';
+import { medicionesDeCaptura } from '../services/mediciones.service.js';
+
+function capturaIngreso(valor: unknown): Prisma.InputJsonObject | undefined {
+  if (!valor || typeof valor !== 'object') return;
+  const entrada = valor as { peso?: number; altura?: number; monitor?: Record<string, unknown> };
+  const monitor = entrada.monitor;
+  if (typeof entrada.peso !== 'number' || !Number.isFinite(entrada.peso) ||
+      typeof entrada.altura !== 'number' || !Number.isFinite(entrada.altura) || !monitor) return;
+  const { frecuenciaCardiaca, temperatura, spo2, timestamp, estables, fuentes } = monitor;
+  if (typeof frecuenciaCardiaca !== 'number' || !Number.isFinite(frecuenciaCardiaca) ||
+      typeof temperatura !== 'number' || !Number.isFinite(temperatura) ||
+      typeof spo2 !== 'number' || !Number.isFinite(spo2) ||
+      typeof timestamp !== 'string' || !Number.isFinite(Date.parse(timestamp))) return;
+  const horas: Record<string, string> = {};
+  if (estables && typeof estables === 'object') {
+    const datos = estables as Record<string, unknown>;
+    for (const id of ['frecuenciaCardiaca', 'temperatura', 'spo2']) {
+      if (typeof datos[id] === 'string' && Number.isFinite(Date.parse(datos[id]))) horas[id] = datos[id];
+    }
+  }
+  const procedencia: Record<string, string> = {};
+  if (fuentes && typeof fuentes === 'object') {
+    const datos = fuentes as Record<string, unknown>;
+    for (const id of ['frecuenciaCardiaca', 'temperatura', 'spo2']) {
+      if (datos[id] === 'sensor' || datos[id] === 'manual') procedencia[id] = datos[id];
+    }
+  }
+  return { peso: entrada.peso, altura: entrada.altura, monitor: { frecuenciaCardiaca, temperatura, spo2, timestamp, estables: horas, fuentes: procedencia } };
+}
+
+async function resolverCaptura(valor: unknown, usuarioId: string | undefined, edad: unknown) {
+  if (valor == null) return undefined;
+  const id = (valor as { capturaId?: unknown }).capturaId;
+  if (id === undefined) {
+    const captura = capturaIngreso(valor);
+    if (!captura) throw new ErrorUci(400, 'La captura de ingreso contiene datos inválidos.');
+    return { captura };
+  }
+  const medida = typeof id === 'string' && usuarioId && await medicionesDeCaptura(id, usuarioId);
+  if (!medida || Number(edad) !== medida.edad)
+    throw new ErrorUci(422, 'La captura automática no corresponde a esta consulta.');
+  return medida;
+}
 
 export const obtenerDashboard = async (
   _req: Request,
@@ -92,14 +138,18 @@ export const crearTriaje = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
+  const consultaId = typeof req.body?.consultaId === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(req.body.consultaId)
+    ? req.body.consultaId : undefined;
+  const usuario = req.usuario;
   try {
-    const usuario = (req as any).usuario;
     const {
       nombreCompleto,
       dni,
       edad,
       peso,
       altura,
+      sexo,
+      mediciones,
       telefono,
       sintomas,
       urgencia,
@@ -114,13 +164,21 @@ export const crearTriaje = async (
       return;
     }
 
-    const nuevoTriaje = await prisma.triaje.create({
+    const medida = await resolverCaptura(mediciones, usuario?.id, edad);
+    const captura = medida?.captura;
+    const automatica = medida && 'edad' in medida ? medida.captura : undefined;
+
+    const nuevoTriaje = await prisma.$transaction(async (tx) => {
+      const triaje = await tx.triaje.create({
       data: {
+        ...(consultaId ? { id: consultaId } : {}),
         nombreCompleto: nombreCompleto?.trim() || null,
         dni: dni?.trim() || null,
-        edad: edad ? Number(edad) : null,
-        peso: peso ? Number(peso) : null,
-        altura: altura ? Number(altura) : null,
+        edad: edad == null || edad === '' ? null : Number(edad),
+        peso: automatica ? Number(automatica.peso) : peso ? Number(peso) : null,
+        altura: automatica ? Number(automatica.altura) : altura ? Number(altura) : null,
+        sexo: typeof sexo === 'string' ? sexo.trim() || null : null,
+        ...(captura ? { mediciones: captura } : {}),
         telefono: telefono?.trim() || null,
         sintomas: sintomas.trim(),
         urgencia: String(urgencia).toUpperCase(),
@@ -128,6 +186,9 @@ export const crearTriaje = async (
         recomendacion: recomendacion.trim(),
         medicoId: usuario?.id || null,
       },
+      });
+      await sincronizarIngresoDeTriaje(tx, triaje);
+      return triaje;
     });
 
     // 🚀 Integración del Agente No-Code operativo
@@ -143,6 +204,14 @@ export const crearTriaje = async (
 
     res.status(201).json(nuevoTriaje);
   } catch (error) {
+    if (error instanceof ErrorUci) { res.status(error.status).json({ error: error.message }); return; }
+    if (consultaId && error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      const existente = await prisma.triaje.findFirst({ where: { id: consultaId, medicoId: usuario?.id ?? null } });
+      if (existente) {
+        res.json(existente);
+        return;
+      }
+    }
     console.error('Error al crear triaje:', error);
     res.status(500).json({ error: 'Error interno al registrar el triaje.' });
   }
@@ -160,6 +229,8 @@ export const actualizarTriaje = async (
       edad,
       peso,
       altura,
+      sexo,
+      mediciones,
       telefono,
       sintomas,
       urgencia,
@@ -167,20 +238,24 @@ export const actualizarTriaje = async (
       recomendacion,
     } = req.body;
 
-    const existe = await prisma.triaje.findUnique({ where: { id } });
-    if (!existe) {
-      res.status(404).json({ error: 'El triaje solicitado no existe.' });
-      return;
-    }
+    const medida = await resolverCaptura(mediciones, req.usuario?.id, edad);
+    const captura = medida?.captura;
+    const automatica = medida && 'edad' in medida ? medida.captura : undefined;
 
-    const triajeActualizado = await prisma.triaje.update({
+    const triajeActualizado = await prisma.$transaction(async (tx) => {
+      await bloquearTriaje(tx, id);
+      const existe = await tx.triaje.findUnique({ where: { id } });
+      if (!existe) throw new ErrorUci(404, 'El triaje solicitado no existe.');
+      const triaje = await tx.triaje.update({
       where: { id },
       data: {
         nombreCompleto: nombreCompleto ? String(nombreCompleto).trim() : null,
         dni: dni ? String(dni).trim() : null,
-        edad: edad ? Number(edad) : null,
-        peso: peso ? Number(peso) : null,
-        altura: altura ? Number(altura) : null,
+        edad: edad == null || edad === '' ? null : Number(edad),
+        peso: automatica ? Number(automatica.peso) : peso ? Number(peso) : null,
+        altura: automatica ? Number(automatica.altura) : altura ? Number(altura) : null,
+        ...(typeof sexo === 'string' ? { sexo: sexo.trim() || null } : {}),
+        ...(captura ? { mediciones: captura, simulado: false } : {}),
         telefono: telefono ? String(telefono).trim() : null,
         sintomas: sintomas ? String(sintomas).trim() : existe.sintomas,
         urgencia: urgencia ? String(urgencia).toUpperCase() : existe.urgencia,
@@ -191,10 +266,17 @@ export const actualizarTriaje = async (
           ? String(recomendacion).trim()
           : existe.recomendacion,
       },
+      });
+      await sincronizarIngresoDeTriaje(tx, triaje);
+      return triaje;
     });
 
     res.json(triajeActualizado);
   } catch (error) {
+    if (error instanceof ErrorUci) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
     console.error('❌ Error al actualizar triaje:', error);
     res.status(500).json({ error: 'Error interno al actualizar el triaje.' });
   }
@@ -207,23 +289,21 @@ export const eliminarTriaje = async (
   try {
     const id = String(req.params.id);
 
-    const triaje = await prisma.triaje.findUnique({
-      where: { id },
-    });
-
-    if (!triaje) {
-      res
-        .status(404)
-        .json({ error: 'El triaje no existe o ya fue eliminado.' });
-      return;
-    }
-
-    await prisma.triaje.delete({
-      where: { id },
+    await prisma.$transaction(async (tx) => {
+      await bloquearTriaje(tx, id);
+      const triaje = await tx.triaje.findUnique({ where: { id }, select: { id: true } });
+      if (!triaje) throw new ErrorUci(404, 'El triaje no existe o ya fue eliminado.');
+      const ocupado = await tx.ingresoUci.findFirst({ where: { triajeId: id, estado: 'EN_CAMA' }, select: { id: true } });
+      if (ocupado) throw new ErrorUci(409, 'Egresa al paciente de la UCI antes de eliminar su triaje.');
+      await tx.triaje.delete({ where: { id } });
     });
 
     res.json({ mensaje: 'Triaje clínico eliminado correctamente.' });
   } catch (error) {
+    if (error instanceof ErrorUci) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
     console.error('Error al eliminar triaje:', error);
     res.status(500).json({ error: 'Error interno al eliminar el triaje.' });
   }

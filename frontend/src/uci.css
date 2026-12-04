@@ -1,0 +1,439 @@
+.uci-main {
+  --uci-borde: color-mix(in srgb, currentColor 15%, transparent);
+  --uci-suave: color-mix(in srgb, currentColor 6%, transparent);
+  --uci-atenuado: color-mix(in srgb, currentColor 76%, transparent);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  gap: 0.65rem;
+  padding: 0.75rem clamp(0.5rem, 2vw, 1.6rem) 1rem;
+}
+.uci-cabecera,
+.uci-ficha-titulo,
+.uci-fila {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+.uci-cabecera {
+  justify-content: space-between;
+}
+.uci-cabecera h1 {
+  font-size: clamp(1.1rem, 2vw, 1.55rem);
+  font-weight: 760;
+  letter-spacing: -0.025em;
+}
+.uci-cabecera p,
+.uci-secundario {
+  color: var(--uci-atenuado);
+  font-size: 0.79rem;
+}
+.uci-cabina {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  gap: 0.65rem;
+  grid-template-rows: minmax(0, min(42dvh, 47%)) minmax(0, 1fr);
+}
+.uci-escena,
+.uci-panel {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--uci-borde);
+  border-radius: 0.85rem;
+}
+.uci-escena {
+  background: #22343c;
+  color: #edf7f8;
+}
+.uci-camas {
+  position: absolute;
+  top: 0.55rem;
+  left: 0.55rem;
+  right: 0.55rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  pointer-events: none;
+}
+.uci-camas button,
+.uci-camara button {
+  pointer-events: auto;
+  cursor: pointer;
+  color: #f3fbfa;
+  text-align: left;
+  background: #132630e8;
+  border: 1px solid #66808b;
+  border-radius: 0.5rem;
+  padding: 0.34rem 0.52rem;
+}
+.uci-camas button > * {
+  display: block;
+  font-size: 0.72rem;
+}
+.uci-camas button small {
+  color: #d0dce1;
+}
+.uci-camas button[data-estado='ocupada'] small {
+  color: #97f3d4;
+}
+.uci-camas button[aria-pressed='true'],
+.uci-camara button[aria-pressed='true'] {
+  background: #1d5b62;
+  border-color: #99f6e4;
+}
+.uci-fallback {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  padding: 2rem;
+}
+.uci-panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: #fff;
+}
+.dark .uci-panel {
+  background: #111d2b;
+}
+.uci-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--uci-borde);
+  padding-inline: 0.35rem;
+}
+.uci-tabs[data-alta='true'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.uci-tabs button {
+  cursor: pointer;
+  font-size: clamp(0.68rem, 1.3vw, 0.81rem);
+  font-weight: 650;
+  line-height: 1.2;
+  padding: 0.73rem 0.12rem 0.63rem;
+  border-bottom: 2px solid transparent;
+  color: var(--uci-atenuado);
+}
+.uci-tabs button[aria-selected='true'] {
+  border-color: #118982;
+  color: #08736f;
+}
+.dark .uci-tabs button[aria-selected='true'] {
+  color: #7de6da;
+}
+.uci-contenido {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(0.7rem, 1.6vw, 1.16rem);
+}
+.uci-ficha-titulo {
+  justify-content: space-between;
+}
+.uci-contenido h2 {
+  font-size: 1.05rem;
+  font-weight: 740;
+}
+.uci-conteo,
+.uci-urgencia,
+.uci-senal,
+.uci-espera,
+.uci-banda {
+  width: fit-content;
+  border-radius: 0.38rem;
+  background: var(--uci-suave);
+  padding: 0.18rem 0.42rem;
+  font-size: 0.69rem;
+  font-weight: 700;
+}
+.uci-urgencia[data-urgencia='ALTA'],
+.uci-banda[data-banda='Crítico'],
+.uci-senal[data-senal='SIN_CONEXION'] {
+  background: #fbdde2;
+  color: #8b1231;
+}
+.uci-urgencia[data-urgencia='MEDIA'],
+.uci-banda[data-banda='Atención'],
+.uci-senal[data-senal='DESACTUALIZADA'],
+.uci-espera {
+  background: #ffedc4;
+  color: #784500;
+}
+.uci-banda[data-banda='Normal'],
+.uci-senal[data-senal='ACTIVA'] {
+  background: #d4f5e9;
+  color: #0e644e;
+}
+.uci-ficha,
+.uci-signos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0.72rem 0;
+}
+.uci-signos {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.uci-dato,
+.uci-nota,
+.uci-cola li {
+  border: 1px solid var(--uci-borde);
+  border-radius: 0.55rem;
+  padding: 0.55rem;
+  overflow-wrap: anywhere;
+}
+.uci-dato dt,
+.uci-nota time {
+  font-size: 0.7rem;
+  color: var(--uci-atenuado);
+}
+.uci-dato dd {
+  font-weight: 620;
+  font-size: 0.83rem;
+}
+.uci-dato dd strong {
+  font-size: clamp(0.92rem, 1.65vw, 1.4rem);
+}
+.uci-dato dd small {
+  font-size: 0.66rem;
+}
+.uci-dato dd.uci-secundario {
+  font-size: 0.65rem;
+  font-weight: 500;
+}
+.uci-nota h3,
+.uci-subtitulo {
+  font-weight: 700;
+  font-size: 0.86rem;
+}
+.uci-nota p {
+  font-size: 0.83rem;
+  margin: 0.35rem 0;
+}
+.uci-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.uci-chips li {
+  background: var(--uci-suave);
+  border-radius: 0.45rem;
+  padding: 0.18rem 0.4rem;
+  font-size: 0.73rem;
+}
+.uci-tendencia {
+  color: #0c8d87;
+  display: block;
+  width: 100%;
+  margin-top: 0.2rem;
+}
+.uci-tabla-wrap {
+  overflow-x: auto;
+}
+.uci-tabla {
+  width: 100%;
+  font-size: 0.75rem;
+  text-align: left;
+}
+.uci-tabla th,
+.uci-tabla td {
+  border-bottom: 1px solid var(--uci-borde);
+  padding: 0.39rem 0.2rem;
+}
+.uci-tabla small {
+  display: block;
+  color: var(--uci-atenuado);
+}
+.uci-cola {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+.uci-cola li[data-destacado='true'] {
+  border-color: #118982;
+  box-shadow: inset 0.2rem 0 #118982;
+}
+.uci-cola .uci-boton,
+.uci-espera {
+  margin-top: 0.4rem;
+  display: inline-block;
+}
+.uci-aviso {
+  background: #ffedc4;
+  color: #784500;
+  border-radius: 0.45rem;
+  font-size: 0.81rem;
+  padding: 0.45rem;
+  margin: 0.35rem 0;
+}
+.uci-vacia {
+  height: 100%;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.4rem;
+  text-align: center;
+}
+.uci-vacia span {
+  color: var(--uci-atenuado);
+  font-size: 0.71rem;
+  font-weight: 700;
+  letter-spacing: 0.075em;
+}
+.uci-vacia h2 {
+  font-size: 1.3rem;
+}
+.uci-acciones:empty {
+  display: none;
+}
+.uci-acciones {
+  border-top: 1px solid var(--uci-borde);
+  padding: 0.55rem 0.75rem;
+  font-size: 0.82rem;
+}
+.uci-acciones p {
+  margin-bottom: 0.35rem;
+}
+.uci-acciones label,
+.uci-acciones input,
+.uci-acciones select {
+  display: block;
+}
+.uci-acciones select,
+.uci-acciones input {
+  border: 1px solid var(--uci-borde);
+  padding: 0.32rem;
+  border-radius: 0.4rem;
+  margin: 0.25rem 0 0.45rem;
+  color: inherit;
+  background: var(--uci-suave);
+}
+.dark .uci-acciones option {
+  background: #111d2b;
+}
+.uci-boton {
+  cursor: pointer;
+  border: 1px solid var(--uci-borde);
+  border-radius: 0.5rem;
+  padding: 0.43rem 0.65rem;
+  font-size: 0.76rem;
+  font-weight: 690;
+  background: var(--uci-suave);
+}
+.uci-boton:disabled,
+.uci-camas button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.uci-primario {
+  background: #076e69;
+  color: white;
+}
+.uci-peligro {
+  background: #a31939;
+  color: white;
+}
+.uci-camara {
+  position: absolute;
+  bottom: 0.6rem;
+  right: 0.6rem;
+  display: flex;
+  gap: 0.3rem;
+}
+@media (min-width: 1024px) {
+  .uci-cabina {
+    grid-template-columns: minmax(0, 1.72fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
+
+.uci-medicion {
+  margin-bottom: 0.45rem;
+}
+.uci-fase {
+  font-weight: 720;
+}
+.uci-medicion .uci-signos {
+  margin: 0.35rem 0;
+}
+.uci-medicion input {
+  width: 100%;
+}
+
+.uci-traslado {
+  position: absolute;
+  left: 0.55rem;
+  bottom: 0.64rem;
+  z-index: 2;
+  max-width: 48%;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 650;
+  border-radius: 0.42rem;
+  color: #fff;
+  background: #132630ed;
+}
+.uci-camara {
+  z-index: 3;
+}
+.uci-camara button {
+  padding: 0.36rem;
+}
+.uci-acciones {
+  max-height: 29dvh;
+  overflow-y: auto;
+}
+
+.uci-enlace {
+  color: #08736f;
+  font-size: 0.73rem;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.14rem;
+}
+.dark .uci-enlace {
+  color: #7de6da;
+}
+.uci-visor {
+  position: absolute;
+  z-index: 3;
+  top: 0.55rem;
+  right: 0.55rem;
+  cursor: pointer;
+  color: #fff;
+  background: #132630e8;
+  border: 1px solid #66808b;
+  border-radius: 0.5rem;
+  padding: 0.36rem;
+}
+
+.uci-canvas {
+  position: absolute;
+  inset: 0;
+}
+.uci-canvas[data-uci-3d='cargando'] > div {
+  opacity: 0;
+}
+.uci-canvas > .uci-fallback {
+  position: absolute;
+  inset: 0;
+}
+
+.uci-camas button {
+  min-width: 4.2rem;
+  max-width: min(27%, 8.6rem);
+}
+.uci-camas button small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.uci-vacia p {
+  max-width: 31ch;
+  color: var(--uci-atenuado);
+  font-size: 0.85rem;
+}

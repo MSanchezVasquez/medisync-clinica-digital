@@ -32,7 +32,7 @@ export const ModalGestionUsuarios = ({ abierto, alCerrar }: Props) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [cmp, setCmp] = useState('');
-  const [rol, setRol] = useState<'MEDICO' | 'ADMIN'>('MEDICO');
+  const [rol, setRol] = useState<Usuario['rol']>('MEDICO');
 
   // Bloquear el scroll del body cuando el modal está abierto
   useEffect(() => {
@@ -241,10 +241,11 @@ export const ModalGestionUsuarios = ({ abierto, alCerrar }: Props) => {
               </label>
               <select
                 value={rol}
-                onChange={(e) => setRol(e.target.value as 'MEDICO' | 'ADMIN')}
+                onChange={(e) => setRol(e.target.value as Usuario['rol'])}
                 className={inputClass}
               >
                 <option value="MEDICO">Médico Asistencial</option>
+                <option value="ENFERMERO">Enfermería</option>
                 <option value="ADMIN">Administrador de Sistema</option>
               </select>
             </div>
