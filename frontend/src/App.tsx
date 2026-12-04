@@ -5,12 +5,20 @@ import { Dashboard } from './pages/Dashboard';
 import { Triaje } from './pages/Triaje';
 import { Perfil } from './pages/Profile';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { ErrorPagina } from './components/ErrorPagina';
+import { limpiarRecargaChunk } from './services/recargaChunk';
 
-const UciVirtual = lazy(() => import('./pages/UciVirtual'));
+const UciVirtual = lazy(async () => {
+  const modulo = await import('./pages/UciVirtual');
+  if (!modulo?.default) throw new Error('No se pudo cargar la UCI virtual.');
+  limpiarRecargaChunk();
+  return modulo;
+});
 const router = createBrowserRouter([
-  { path: '/login', element: <Login /> },
+  { path: '/login', element: <Login />, errorElement: <ErrorPagina /> },
   {
     element: <ProtectedRoute />,
+    errorElement: <ErrorPagina />,
     children: [
       { path: '/dashboard', element: <Dashboard /> },
       { path: '/triaje', element: <Triaje /> },

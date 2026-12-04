@@ -1,5 +1,7 @@
 # UCI virtual de MediSync Perú
 
+Para abrir una compilación actual en el puerto 5192, ejecuta `pnpm --dir frontend run preview:local`. Detén la vista previa anterior antes de compilar. El script inicia el servidor al terminar la compilación correctamente.
+
 ## Flujo de atención
 
 1. Al guardar un triaje de urgencia **ALTA**, MediSync registra un ingreso pendiente y ofrece **Continuar en la UCI**. Un profesional revisa el caso antes de asignar cama.
