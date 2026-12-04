@@ -1,3 +1,6 @@
+import { faseTexto } from '../services/remedicionUci';
+import { useRemedicionUci } from '../hooks/useRemedicionUci';
+import { MedicionUciPanel } from '../components/uci/MedicionUciPanel';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { EscenaUci } from '../components/uci/EscenaUci';
@@ -26,12 +29,20 @@ export default function UciVirtual() {
   const libres = sala?.camas.filter((c) => !c.ingreso) ?? [];
   const destino = libres.find((c) => c.numero === camaPropuesta)?.numero ?? libres[0]?.numero;
   const { historial, errorLecturas } = useHistorialUci(ingreso);
-  const puedeGestionar = permiteGestionarUci(perfilUci().rol);
+  const perfil = perfilUci();
+  const puedeGestionar = permiteGestionarUci(perfil.rol);
+  const medicion = useRemedicionUci(ingreso, historial, perfil.id, revisar, manejarError);
+
+  async function cambiarCama(n: number) {
+    if (ocupado || medicion.pendiente || n === cama?.numero) return;
+    if (await medicion.cancelar()) elegir(n);
+  }
 
   function elegir(n: number) {
     setParams({}, { replace: true });
     setNumero(n);
     setVista('Paciente');
+    medicion.limpiarAviso();
     setIngresar(undefined);
     setConfirmarEgreso(false);
     setAviso('');
@@ -59,6 +70,7 @@ export default function UciVirtual() {
 
   async function egresar() {
     if (!ingreso || ocupado) return;
+    if (!(await medicion.cancelar())) return;
     setOcupado(true);
     setAviso('');
     try {
@@ -88,7 +100,11 @@ export default function UciVirtual() {
       </div>
       <div className="uci-cabina">
         <section className="uci-escena" aria-label="Sala de cuidados intensivos">
-          <EscenaUci camas={sala?.camas ?? []} numero={cama?.numero ?? 1} alElegir={elegir} />
+          <EscenaUci
+            camas={sala?.camas ?? []}
+            numero={cama?.numero ?? 1}
+            alElegir={(n) => void cambiarCama(n)}
+          />
           <div className="uci-camas" aria-label="Camas de UCI">
             {sala?.camas.map((c) => (
               <button
@@ -97,7 +113,7 @@ export default function UciVirtual() {
                 data-estado={c.ingreso ? 'ocupada' : 'libre'}
                 disabled={ocupado}
                 aria-pressed={pestana !== 'Cola de ingreso' && cama?.numero === c.numero}
-                onClick={() => elegir(c.numero)}
+                onClick={() => void cambiarCama(c.numero)}
               >
                 <strong>Cama {c.numero}</strong>
                 <small>{c.ingreso ? 'Ocupada' : 'Libre'}</small>
@@ -177,7 +193,7 @@ export default function UciVirtual() {
             )}
           </div>
           <footer className="uci-acciones">
-            {aviso && <p role="status">{aviso}</p>}
+            {(aviso || medicion.aviso) && <p role="status">{aviso || medicion.aviso}</p>}
             {ingresar && (
               <form
                 onSubmit={(e) => {
@@ -218,6 +234,16 @@ export default function UciVirtual() {
                   </button>
                 </div>
               </form>
+            )}
+            {pestana !== 'Cola de ingreso' && ingreso && puedeGestionar && !confirmarEgreso && (
+              <MedicionUciPanel
+                key={ingreso.id + ':' + (medicion.fase === 'LISTO')}
+                medicion={medicion}
+                ocupada={ocupado}
+              />
+            )}
+            {pestana !== 'Cola de ingreso' && !puedeGestionar && medicion.fase !== 'LISTO' && (
+              <p role="status">{faseTexto[medicion.fase]}</p>
             )}
             {pestana !== 'Cola de ingreso' &&
               ingreso &&

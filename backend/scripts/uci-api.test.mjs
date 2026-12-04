@@ -63,6 +63,38 @@ test('UCI protege escrituras, coordina camas y conserva la primera captura', { s
   assert.equal(detalle.datos.mediciones[0].tomadaEn, instante);
   assert.equal(detalle.datos.mediciones[0].origen, 'SENSOR');
   assert.equal(detalle.datos.mediciones[0].tomadaPor.nombre, 'Profesional QA');
+  const equipo = process.env.UCI_TEST_EQUIPO;
+  if (equipo) {
+    const dispositivo = await request('/uci/sala', 'GET', undefined, equipo);
+    assert.equal(dispositivo.status, 200);
+    const destino = dispositivo.datos.camas.find((c) => c.ingresoId === ingresado.id);
+    assert.deepEqual(Object.keys(destino).sort(), ['dispositivoId', 'ingresoId', 'numero', 'ultimaMedicion']);
+    const ruta = '/uci/ingresos/' + ingresado.id + '/mediciones';
+    const [a, b] = await Promise.all([request(ruta + '/solicitar', 'POST', {}, medico), request(ruta + '/solicitar', 'POST', {}, medico)]);
+    assert.equal(a.status, 200);
+    assert.equal(a.datos.solicitudId, b.datos.solicitudId);
+    const signos = { pulso: 82, temperatura: 37.1, spo2: 96 };
+    const manual = await request(ruta, 'POST', { ...signos, solicitudId: a.datos.solicitudId }, medico);
+    assert.equal(manual.status, 409);
+    const captura = { ...signos, dispositivoId: destino.dispositivoId, ingresoId: ingresado.id, timestamp: a.datos.solicitadaEn };
+    assert.equal((await request('/sensores', 'POST', captura)).status, 401);
+    assert.equal((await request('/sensores', 'POST', { ...captura, dispositivoId: 'DISP-UCI-02' }, equipo)).status, 409);
+    assert.equal((await request('/sensores', 'POST', captura, equipo)).status, 201);
+    const obtenerDetalle = async () => (await request('/uci/ingresos/' + ingresado.id, 'GET', undefined, medico)).datos;
+    assert.equal((await obtenerDetalle()).mediciones.length, 1);
+    captura.timestamp = new Date().toISOString();
+    assert.equal((await request('/sensores', 'POST', captura, equipo)).status, 201);
+    assert.equal((await request('/sensores', 'POST', captura, equipo)).status, 201);
+    const registros = (await obtenerDetalle()).mediciones;
+    assert.equal(registros.length, 2);
+    assert.equal(registros[0].solicitudId, a.datos.solicitudId);
+    assert.equal(registros[0].tomadaPor.nombre, 'Profesional QA');
+    assert.equal(registros[0].tomadaEn, captura.timestamp);
+    const c = await request(ruta + '/solicitar', 'POST', {}, medico);
+    const cancelar = await request(ruta + '/solicitud?id=' + c.datos.solicitudId, 'DELETE', undefined, medico);
+    assert.equal(cancelar.datos.cancelada, true);
+    assert.equal((await obtenerDetalle()).solicitudId, null);
+  }
   const salida = await request('/uci/ingresos/' + ingresado.id + '/egresar', 'PATCH', undefined, medico);
   assert.equal(salida.datos.estado, 'EGRESADO');
   assert.equal(salida.datos.cama, null);

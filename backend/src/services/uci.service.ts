@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto';
 
-import { Prisma, type Triaje } from '@prisma/client';
+import { Prisma, type IngresoUci, type Triaje } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
-import { estadoTelemetria, guardarMuestra, limpiarMuestras, type SignosUci } from './telemetriaUci.service.js';
+import { estadoTelemetria, guardarMuestra, limpiarMuestras, type SignosUci, vigenciaMedicion } from './telemetriaUci.service.js';
 
 export const capacidadUci = /^[1-4]$/.test(process.env.UCI_CAMAS ?? '') ? Number(process.env.UCI_CAMAS) : 4;
 export const camasUci = Array.from({ length: capacidadUci }, (_, i) => i + 1);
@@ -168,6 +169,78 @@ export async function recibirLecturaUci(entrada: unknown) {
         fecha < ingreso.ingresadoEn.getTime()) {
       throw new ErrorUci(409, 'La lectura no pertenece al ingreso activo de ese dispositivo.');
     }
+    await registrarCapturaSolicitada(tx, ingreso, muestra, new Date(fecha));
   });
   guardarMuestra(muestra);
+}
+
+const cancelarSolicitud = { solicitudId: null, solicitadaEn: null, solicitadaPorId: null };
+const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+
+function validarCama(ingreso: IngresoUci) {
+  if (ingreso.estado !== 'EN_CAMA') throw new ErrorUci(409, 'El paciente ya no está en esa cama.');
+}
+
+export async function solicitarMedicion(id: string, usuario: string, clave: unknown) {
+  if (clave !== undefined && (typeof clave !== 'string' || !uuid.test(clave)))
+    throw new ErrorUci(400, 'Identificador de solicitud inválido.');
+  return prisma.$transaction(async (tx) => {
+    const ingreso = await ingresoBloqueado(tx, id);
+    validarCama(ingreso);
+    if (ingreso.solicitudId) return { solicitudId: ingreso.solicitudId, solicitadaEn: ingreso.solicitadaEn,
+      solicitadaPorId: ingreso.solicitadaPorId };
+    const solicitudId = typeof clave === 'string' ? clave : randomUUID();
+    const previa = await tx.medicionUci.findUnique({ where: { solicitudId } });
+    if (previa) {
+      if (previa.ingresoId !== id) throw new ErrorUci(409, 'La solicitud pertenece a otro ingreso.');
+      return { solicitudId, solicitadaEn: previa.tomadaEn, solicitadaPorId: previa.tomadaPorId };
+    }
+    const solicitud = { solicitudId, solicitadaEn: new Date(), solicitadaPorId: usuario };
+    await tx.ingresoUci.update({ where: { id }, data: solicitud });
+    return solicitud;
+  });
+}
+
+export async function registrarMedicionManual(id: string, usuario: string, entrada: unknown) {
+  if (!signosValidos(entrada)) throw new ErrorUci(400, 'Revisa los rangos de pulso, temperatura y SpO₂.');
+  const { solicitudId } = entrada as SignosUci & { solicitudId?: unknown };
+  if (typeof solicitudId !== 'string' || !uuid.test(solicitudId)) throw new ErrorUci(400, 'Falta la solicitud de medición.');
+  return prisma.$transaction(async (tx) => {
+    const ingreso = await ingresoBloqueado(tx, id);
+    const previa = await tx.medicionUci.findFirst({ where: { solicitudId, ingresoId: id } });
+    if (previa) return previa;
+    validarCama(ingreso);
+    if (!ingreso.solicitadaEn || ingreso.solicitudId !== solicitudId) throw new ErrorUci(409, 'La solicitud ya no está activa.');
+    const ahora = new Date();
+    if (ahora.getTime() - ingreso.solicitadaEn.getTime() < vigenciaMedicion)
+      throw new ErrorUci(409, 'Aún se está esperando al dispositivo de la cama.');
+    return finalizar(tx, ingreso, entrada, ahora, 'MANUAL', usuario);
+  });
+}
+
+async function registrarCapturaSolicitada(tx: Prisma.TransactionClient, ingreso: IngresoUci,
+  signos: SignosUci, fecha: Date) {
+  if (ingreso.solicitudId && ingreso.solicitadaEn && fecha > ingreso.solicitadaEn) {
+    await finalizar(tx, ingreso, signos, fecha, 'SENSOR', ingreso.solicitadaPorId);
+  }
+}
+
+async function finalizar(tx: Prisma.TransactionClient, ingreso: IngresoUci, signos: SignosUci,
+  tomadaEn: Date, origen: 'MANUAL' | 'SENSOR', tomadaPorId: string | null) {
+  const { pulso, temperatura, spo2 } = signos;
+  const registro = await tx.medicionUci.create({ data: { ingresoId: ingreso.id,
+    solicitudId: ingreso.solicitudId, pulso, temperatura, spo2, tomadaEn, origen, tomadaPorId } });
+  await tx.ingresoUci.update({ where: { id: ingreso.id }, data: cancelarSolicitud });
+  return registro;
+}
+
+export async function anularMedicion(id: string, usuario: string, clave: unknown) {
+  if (typeof clave !== 'string' || !uuid.test(clave)) throw new ErrorUci(400, 'Falta la solicitud de medición.');
+  return prisma.$transaction(async (tx) => {
+    const ingreso = await ingresoBloqueado(tx, id);
+    if (ingreso.solicitudId !== clave) return { cancelada: false };
+    if (ingreso.solicitadaPorId !== usuario) throw new ErrorUci(403, 'La solicitud pertenece a otro profesional.');
+    await tx.ingresoUci.update({ where: { id }, data: cancelarSolicitud });
+    return { cancelada: true };
+  });
 }

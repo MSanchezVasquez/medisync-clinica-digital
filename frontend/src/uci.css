@@ -347,3 +347,16 @@
     grid-template-rows: minmax(0, 1fr);
   }
 }
+
+.uci-medicion {
+  margin-bottom: 0.45rem;
+}
+.uci-fase {
+  font-weight: 720;
+}
+.uci-medicion .uci-signos {
+  margin: 0.35rem 0;
+}
+.uci-medicion input {
+  width: 100%;
+}
