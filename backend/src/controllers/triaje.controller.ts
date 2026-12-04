@@ -1,7 +1,7 @@
 import { type Request, type Response } from 'express';
 import { notificarAgenteNoCode } from '../services/nocode.service.js';
 import { prisma } from '../lib/prisma.js';
-import { Prisma } from '@prisma/client';
+import { Prisma, type Triaje } from '@prisma/client';
 import { bloquearTriaje, ErrorUci } from '../services/uci.service.js';
 import { sincronizarIngresoDeTriaje } from '../services/triajeUci.service.js';
 import { medicionesDeCaptura } from '../services/mediciones.service.js';
@@ -84,16 +84,41 @@ export const obtenerDashboard = async (
   }
 };
 
+// Las versiones anteriores de la base ya guardaban triajes con menos columnas.
+function leerTriajesDeEsquemaPrevio(id?: string) {
+  const filtro = id === undefined ? Prisma.empty : Prisma.sql`WHERE t.id = ${id}`;
+  return prisma.$queryRaw<Triaje[]>`
+    SELECT t.id, t.telefono, t.sintomas, t.urgencia, t.especialidad, t.recomendacion, t.fecha,
+           ficha."nombreCompleto", ficha.dni, ficha.edad, ficha.peso, ficha.altura, ficha.sexo,
+           ficha.mediciones, COALESCE(ficha.simulado, false) AS simulado, ficha."medicoId"
+    FROM "Triaje" t
+    CROSS JOIN LATERAL jsonb_to_record(to_jsonb(t)) AS ficha(
+      "nombreCompleto" text, dni text, edad integer, peso double precision, altura double precision,
+      sexo text, mediciones jsonb, simulado boolean, "medicoId" text
+    )
+    ${filtro}
+    ORDER BY t.fecha DESC
+  `;
+}
+
+function leerConCompatibilidad<T>(consulta: Promise<T>, alternativa: () => Promise<T>) {
+  return consulta.catch((error: unknown) => {
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2022') {
+      throw error;
+    }
+    return alternativa();
+  });
+}
+
 export const listarTriajes = async (
   _req: Request,
   res: Response,
 ): Promise<void> => {
   try {
-    const triajes = await prisma.triaje.findMany({
-      orderBy: {
-        fecha: 'desc',
-      },
-    });
+    const triajes = await leerConCompatibilidad(
+      prisma.triaje.findMany({ orderBy: { fecha: 'desc' } }),
+      () => leerTriajesDeEsquemaPrevio(),
+    );
 
     res.json(triajes);
   } catch (error) {
@@ -118,9 +143,10 @@ export const obtenerTriajePorId = async (
   }
 
   try {
-    const triaje = await prisma.triaje.findUnique({
-      where: { id },
-    });
+    const triaje = await leerConCompatibilidad(
+      prisma.triaje.findUnique({ where: { id } }),
+      async () => (await leerTriajesDeEsquemaPrevio(id))[0] ?? null,
+    );
 
     if (!triaje) {
       res.status(404).json({ error: 'Triaje no encontrado.' });
