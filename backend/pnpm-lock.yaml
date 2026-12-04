@@ -435,8 +435,6 @@ packages:
     cpu: [x64]
     os: [win32]
 
-    engines: {node: '>=18.0.0'}
-
   '@prisma/adapter-pg@7.10.0':
     resolution: {integrity: sha512-N7nwSor0HO1Kz6xBv0TPAjAPysKK0fac6p4fVN3ensLOuzc/83Fgmln5k92eK/cvzqdkSR/2kkAqlbcdwVrwpw==}
 
