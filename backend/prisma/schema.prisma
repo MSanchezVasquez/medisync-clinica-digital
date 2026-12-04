@@ -32,6 +32,7 @@ model User {
   triajes       Triaje[]
   ingresosAceptados IngresoUci[] @relation("IngresoAceptado")
   medicionesUci MedicionUci[]
+  capturasMedicion CapturaMedicion[]
   medicionesSolicitadas IngresoUci[] @relation("MedicionSolicitada")
 }
 
@@ -72,6 +73,18 @@ enum OrigenIngresoUci {
 enum OrigenMedicionUci {
   SENSOR
   MANUAL
+  AUTOMATICA
+}
+
+model CapturaMedicion {
+  id        String   @id @default(uuid())
+  usuarioId String
+  usuario   User     @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  edad      Int
+  datos     Json
+  creadaEn  DateTime @default(now())
+
+  @@index([usuarioId])
 }
 
 model IngresoUci {

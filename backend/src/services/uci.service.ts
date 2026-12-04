@@ -51,7 +51,7 @@ export function lecturaInicial(t: Triaje) {
   const todasSensor = !!fuentes && typeof fuentes === 'object' && !Array.isArray(fuentes) &&
     ['frecuenciaCardiaca', 'temperatura', 'spo2'].every((clave) => fuentes[clave] === 'sensor');
   return {
-    ...signos, origen: todasSensor ? 'SENSOR' as const : 'MANUAL' as const,
+    ...signos, origen: t.mediciones.origen === 'AUTOMATICA' ? 'AUTOMATICA' as const : todasSensor ? 'SENSOR' as const : 'MANUAL' as const,
     tomadaEn: new Date(captura.timestamp), tomadaPorId: t.medicoId, inicial: true,
     detalle: { estables: captura.estables ?? {}, fuentes: captura.fuentes ?? {} },
   };

@@ -1,5 +1,6 @@
 import { API } from './api';
 import { capturaDeConsulta, type Consulta, type Evaluacion, type Paciente } from './triajeEstado';
+import type { CapturaAutomatica } from './flujoTriajeUci';
 
 export async function solicitarTriaje(
   ruta: string,
@@ -20,6 +21,29 @@ export async function solicitarTriaje(
   const body = await respuesta.json().catch(() => null);
   if (!respuesta.ok) throw new Error(body?.error || 'No se pudo completar la solicitud.');
   return body;
+}
+
+export async function obtenerCaptura(
+  paciente: Paciente,
+  capturaId: string,
+  signal: AbortSignal
+): Promise<CapturaAutomatica> {
+  const datos = await solicitarTriaje('/mediciones/generar', signal, 'POST', {
+    edad: paciente.edad,
+    sexo: paciente.sexo || undefined,
+    capturaId,
+  });
+  if (
+    datos?.origen !== 'AUTOMATICA' ||
+    datos.capturaId !== capturaId ||
+    !['peso', 'talla', 'pulso', 'temperatura', 'spo2'].every((campo) =>
+      Number.isFinite(datos[campo])
+    ) ||
+    !Number.isFinite(Date.parse(datos.tomadaEn))
+  ) {
+    throw new Error('No se recibió una captura automática válida.');
+  }
+  return datos;
 }
 
 export async function identificar(dni: string, signal: AbortSignal): Promise<Partial<Paciente>> {

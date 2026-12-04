@@ -1,4 +1,10 @@
-import type { CapturaMonitor, FuenteMedicion, MedicionesIngreso, Sensor } from './flujoTriajeUci';
+import type {
+  CapturaAutomatica,
+  CapturaMonitor,
+  FuenteMedicion,
+  MedicionesIngreso,
+  Sensor,
+} from './flujoTriajeUci';
 export type { Sensor } from './flujoTriajeUci';
 
 export const etapas = [
@@ -17,6 +23,7 @@ export function paginaDe(etapa: Etapa): PaginaTriaje {
 }
 export type Urgencia = 'ALTA' | 'MEDIA' | 'BAJA' | 'NULA';
 export type Evaluacion = {
+  modelo?: string;
   urgencia: Urgencia;
   especialidad: string;
   recomendacion: string;
@@ -57,24 +64,34 @@ export const plazos = {
   llegada: 4200,
   identificacion: 950,
   antropometria: 3950,
-  entrevista: 7500,
+  entrevista: 9400,
   evaluando: 900,
   resultado: 750,
   derivacion: 4900,
 } as const;
 export const sensores = {
   temperatura: {
-    colocacion: 900,
-    medicion: 1500,
+    colocacion: 650,
+    medicion: 1000,
+    estable: 4000,
     unidad: '°C',
     etiqueta: 'Temperatura',
     min: 20,
     max: 50,
   },
-  spo2: { colocacion: 1550, medicion: 2250, unidad: '%', etiqueta: 'SpO₂', min: 0, max: 100 },
+  spo2: {
+    colocacion: 900,
+    medicion: 1300,
+    estable: 9000,
+    unidad: '%',
+    etiqueta: 'SpO₂',
+    min: 0,
+    max: 100,
+  },
   frecuenciaCardiaca: {
-    colocacion: 1550,
-    medicion: 2600,
+    colocacion: 900,
+    medicion: 1400,
+    estable: 9400,
     unidad: 'bpm',
     etiqueta: 'Pulso',
     min: 1,
@@ -95,7 +112,9 @@ export type Consulta = {
   dictado: FaseDictado;
   transcurrido: number;
   lecturas: Partial<Record<Sensor, Lectura>>;
-  sesionSensor: string;
+  capturaId?: string;
+  captura?: CapturaAutomatica;
+  errorCaptura?: string;
   medir: boolean;
   revision: number;
   snapshots: Partial<Record<PaginaTriaje, SnapshotTriaje>>;
@@ -112,14 +131,15 @@ export type Accion =
   | { tipo: 'dni'; dni: string }
   | { tipo: 'ficha'; ficha: Partial<Paciente> }
   | { tipo: 'errorDni'; mensaje: string }
-  | { tipo: 'medir' }
+  | { tipo: 'prepararCaptura'; id: string }
+  | { tipo: 'captura'; captura: CapturaAutomatica }
+  | { tipo: 'errorCaptura'; mensaje: string }
   | { tipo: 'tick'; tiempo: number }
   | { tipo: 'siguiente'; id?: string }
   | { tipo: 'omitir' }
   | { tipo: 'texto'; texto: string }
   | { tipo: 'dictado'; fase: FaseDictado }
   | { tipo: 'confirmar' }
-  | { tipo: 'lecturas'; lecturas: Partial<Record<Sensor, Lectura>> }
   | { tipo: 'evaluar' }
   | { tipo: 'resultado'; resultado: Evaluacion }
   | { tipo: 'errorEvaluacion'; mensaje: string }
@@ -128,7 +148,15 @@ export type Accion =
 
 type DatosEtapa = Pick<
   Consulta,
-  'dni' | 'paciente' | 'sintomas' | 'dictado' | 'lecturas' | 'resultado' | 'medir'
+  | 'dni'
+  | 'paciente'
+  | 'sintomas'
+  | 'dictado'
+  | 'lecturas'
+  | 'resultado'
+  | 'medir'
+  | 'captura'
+  | 'capturaId'
 >;
 export type SnapshotTriaje = {
   etapa: PaginaTriaje;
@@ -155,7 +183,6 @@ export function consultaNueva(): Consulta {
     dictado: 'inactivo',
     transcurrido: 0,
     lecturas: {},
-    sesionSensor: '',
     medir: false,
     revision: 0,
     snapshots: {},
@@ -163,29 +190,16 @@ export function consultaNueva(): Consulta {
 }
 
 export function desdeEdicion(registro: Registro, claveRuta = ''): Consulta {
-  const monitor = registro.simulado ? undefined : registro.mediciones?.monitor;
-  const lecturas: Consulta['lecturas'] = {};
-  for (const sensor of listaSensores) {
-    if (monitor && lecturaValida(sensor, monitor[sensor])) {
-      lecturas[sensor] = {
-        valor: monitor[sensor],
-        fecha: monitor.estables?.[sensor] ?? monitor.timestamp,
-        fuente: monitor.fuentes?.[sensor] ?? 'manual',
-      };
-    }
-  }
-  return {
+  const consulta: Consulta = {
     ...consultaNueva(),
     etapa: 'entrevista',
     dni: registro.dni ?? '',
     id: 'edicion-' + registro.id + '-' + claveRuta,
     idGuardado: registro.id,
-    sesionSensor: 'edicion-' + claveRuta + '-' + registro.id,
     turno: 'Reevaluación',
     sintomas: registro.sintomas,
     dictado: 'transcribiendo',
     telefono: registro.telefono,
-    lecturas,
     paciente: {
       nombreCompleto: registro.nombreCompleto ?? '',
       edad: registro.edad ?? undefined,
@@ -194,6 +208,7 @@ export function desdeEdicion(registro: Registro, claveRuta = ''): Consulta {
       altura: registro.altura ?? registro.mediciones?.altura,
     },
   };
+  return fichaValida(consulta) ? consulta : { ...consulta, etapa: 'identificacion' };
 }
 
 export function fichaValida(consulta: Consulta) {
@@ -267,7 +282,15 @@ export function capturaDeConsulta(consulta: Consulta): MedicionesIngreso | undef
       spo2: spo2.fuente,
     },
   };
-  return { peso, altura, monitor };
+  return {
+    peso,
+    altura,
+    monitor,
+    ...(consulta.captura && {
+      capturaId: consulta.captura.capturaId,
+      origen: 'AUTOMATICA' as const,
+    }),
+  };
 }
 
 function cambiar(estado: Consulta, etapa: Etapa): Consulta {
@@ -277,6 +300,19 @@ function avanzar(estado: Consulta, tiempo: number): Consulta {
   if (estado.etapa === 'llegada' && tiempo >= plazos.llegada)
     return cambiar(estado, 'identificacion');
   if (estado.etapa === 'derivacion' && tiempo >= plazos.derivacion) return cambiar(estado, 'fin');
+  if (estado.etapa === 'entrevista' && estado.captura) {
+    const { pulso, temperatura, spo2, tomadaEn } = estado.captura;
+    const valores = { frecuenciaCardiaca: pulso, temperatura, spo2 };
+    let lecturas = estado.lecturas;
+    for (const sensor of listaSensores) {
+      if (tiempo >= sensores[sensor].estable && !lecturas[sensor])
+        lecturas = {
+          ...lecturas,
+          [sensor]: { valor: valores[sensor], fecha: tomadaEn, fuente: 'automatica' },
+        };
+    }
+    return { ...estado, transcurrido: tiempo, lecturas };
+  }
   return { ...estado, transcurrido: tiempo };
 }
 
@@ -298,7 +334,17 @@ export function snapshotDe(estado: Consulta): SnapshotTriaje {
     pagina === 'entrevista' || pagina === 'evaluando' || pagina === 'resultado';
   return {
     etapa: pagina,
-    datos: { dni, paciente, sintomas, dictado, lecturas, resultado, medir },
+    datos: {
+      dni,
+      paciente,
+      sintomas,
+      dictado,
+      lecturas,
+      resultado,
+      medir,
+      captura: estado.captura,
+      capturaId: estado.capturaId,
+    },
     escena: {
       preset: etapa,
       actores: {
@@ -342,6 +388,7 @@ function restaurar(estado: Consulta, accion: Retroceso): Consulta {
   const identificacion = conservarHasta >= 1;
   const dimensiones = conservarHasta >= 2;
   const entrevista = conservarHasta >= 3;
+  const recapturar = pagina === 'antropometria' || pagina === 'entrevista';
   const evaluacion = conservarHasta >= 4 && pagina === 'resultado' && !repetir;
   const paginaDestino =
     pagina === 'llegada' ? 'espera' : pagina === 'resultado' && repetir ? 'evaluando' : pagina;
@@ -365,11 +412,13 @@ function restaurar(estado: Consulta, accion: Retroceso): Consulta {
     medir: dimensiones && pagina !== 'antropometria',
     sintomas: entrevista ? datos.sintomas : '',
     dictado: entrevista ? (pagina === 'entrevista' ? 'transcribiendo' : datos.dictado) : 'inactivo',
-    lecturas: entrevista ? datos.lecturas : {},
+    lecturas: entrevista && !recapturar ? datos.lecturas : {},
+    captura: dimensiones && !recapturar ? datos.captura : undefined,
+    capturaId: dimensiones && !recapturar ? datos.capturaId : undefined,
+    errorCaptura: undefined,
     resultado,
     turno: pagina === 'llegada' ? '' : estado.turno,
     transcurrido: 0,
-    sesionSensor: pagina === 'entrevista' ? (accion.sesion ?? estado.sesionSensor) : '',
     errorDni: undefined,
     errorEvaluacion:
       paginaDestino === 'evaluando' ? 'Puedes solicitar la evaluación de nuevo.' : undefined,
@@ -429,9 +478,28 @@ function reducir(estado: Consulta, accion: Accion): Consulta {
       };
     case 'errorDni':
       return estado.etapa === 'identificacion' ? { ...estado, errorDni: accion.mensaje } : estado;
-    case 'medir':
-      return estado.etapa === 'antropometria' && dimensionesValidas(estado.paciente)
-        ? { ...estado, medir: true, transcurrido: 0 }
+    case 'prepararCaptura':
+      return estado.etapa === 'antropometria' || estado.etapa === 'entrevista'
+        ? { ...estado, capturaId: accion.id, errorCaptura: undefined }
+        : estado;
+    case 'errorCaptura':
+      return { ...estado, errorCaptura: accion.mensaje };
+    case 'captura':
+      return (estado.etapa === 'antropometria' || estado.etapa === 'entrevista') &&
+        estado.capturaId === accion.captura.capturaId
+        ? {
+            ...estado,
+            captura: accion.captura,
+            medir: true,
+            transcurrido: 0,
+            lecturas: {},
+            errorCaptura: undefined,
+            paciente: {
+              ...estado.paciente,
+              peso: accion.captura.peso,
+              altura: accion.captura.talla,
+            },
+          }
         : estado;
     case 'tick':
       return avanzar(estado, accion.tiempo);
@@ -442,14 +510,19 @@ function reducir(estado: Consulta, accion: Accion): Consulta {
     case 'siguiente':
       if (estado.etapa === 'llegada') return cambiar(estado, 'identificacion');
       if (estado.etapa === 'identificacion' && fichaValida(estado))
-        return cambiar(estado, 'antropometria');
+        return {
+          ...cambiar(estado, 'antropometria'),
+          capturaId: accion.id,
+          captura: undefined,
+          errorCaptura: undefined,
+        };
       if (
         estado.etapa === 'antropometria' &&
         estado.medir &&
         estado.transcurrido >= plazos.antropometria &&
         dimensionesValidas(estado.paciente)
       )
-        return { ...cambiar(estado, 'entrevista'), sesionSensor: accion.id ?? estado.id };
+        return cambiar(estado, 'entrevista');
       return estado;
     case 'texto':
       return estado.etapa === 'entrevista'
@@ -466,21 +539,6 @@ function reducir(estado: Consulta, accion: Accion): Consulta {
       return estado.etapa === 'entrevista' && estado.sintomas.trim()
         ? { ...estado, dictado: 'confirmado' }
         : estado;
-    case 'lecturas': {
-      if (estado.etapa !== 'entrevista') return estado;
-      const lecturas = { ...estado.lecturas };
-      for (const sensor of listaSensores) {
-        const lectura = accion.lecturas[sensor];
-        if (
-          lectura &&
-          lecturaValida(sensor, lectura.valor) &&
-          Number.isFinite(Date.parse(lectura.fecha)) &&
-          (lectura.fuente === 'manual' || !lecturas[sensor])
-        )
-          lecturas[sensor] = lectura;
-      }
-      return { ...estado, lecturas };
-    }
     case 'evaluar':
       if (
         !entrevistaCompleta(estado) ||
@@ -516,7 +574,16 @@ export function leerConsulta(): Consulta | null {
       [...etapas, 'espera', 'fin'].includes(consulta.etapa) &&
       consulta.paciente &&
       consulta.lecturas
-      ? { ...consulta, revision: consulta.revision ?? 0, snapshots: consulta.snapshots ?? {} }
+      ? {
+          ...consulta,
+          revision: consulta.revision ?? 0,
+          snapshots: consulta.snapshots ?? {},
+          ...(!consulta.captura &&
+            ['antropometria', 'entrevista'].includes(consulta.etapa) && {
+              medir: false,
+              lecturas: {},
+            }),
+        }
       : null;
   } catch {
     return null;

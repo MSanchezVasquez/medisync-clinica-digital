@@ -4,12 +4,12 @@ import { HojaTriaje } from '../components/HojaTriaje';
 import { ControlesTriaje } from '../components/ControlesTriaje';
 import '../triaje.css';
 import { useDictadoTriaje } from '../hooks/useDictadoTriaje';
-import { useEstacionTriaje } from '../hooks/useEstacionTriaje';
 import { useSonidoTriaje } from '../hooks/useSonidoTriaje';
 import { rutaUciDesdeTriaje } from '../services/flujoTriajeUci';
 import {
   evaluarConsulta,
   identificar,
+  obtenerCaptura,
   persistirResultado,
   retirarRegistro,
 } from '../services/triajeApi';
@@ -75,8 +75,6 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
   const retrocesoNavegador = useRef(false);
   const voz = useDictadoTriaje();
   const sonido = useSonidoTriaje(consulta, pausado);
-  const estacion = consulta.etapa === 'entrevista' ? consulta.sesionSensor : undefined;
-  useEstacionTriaje(estacion, dispatch);
 
   const persistir = useEffectEvent(() => guardarCheckpoint(consulta));
   const {
@@ -155,12 +153,16 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
       idGuardado,
       errorDni,
       errorEvaluacion,
+      consulta.capturaId,
+      consulta.errorCaptura,
     ]
   );
   useEffect(() => () => solicitud.current?.abort(), []);
 
   const tramo =
-    etapa in plazos && (etapa !== 'antropometria' || medir)
+    etapa in plazos &&
+    (etapa !== 'antropometria' || medir) &&
+    (etapa !== 'entrevista' || consulta.captura)
       ? plazos[etapa as keyof typeof plazos]
       : 0;
   const relojActivo = tramo > consulta.transcurrido;
@@ -184,6 +186,19 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
     cuadro = requestAnimationFrame(actualizar);
     return () => cancelAnimationFrame(cuadro);
   }, [etapa, tramo, relojActivo, pausado, velocidad, consulta.revision]);
+
+  const tomarAlEntrar = useEffectEvent(() => tomarCaptura());
+  useEffect(() => {
+    if (
+      (etapa !== 'antropometria' && etapa !== 'entrevista') ||
+      consulta.captura ||
+      consulta.errorCaptura ||
+      ocupado
+    )
+      return;
+    const tarea = window.setTimeout(() => tomarAlEntrar(), 0);
+    return () => window.clearTimeout(tarea);
+  }, [etapa, consulta.captura, consulta.errorCaptura, ocupado]);
 
   async function operacion(
     tarea: (signal: AbortSignal) => Promise<void>,
@@ -215,6 +230,18 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
         }
       },
       (error) => dispatch({ tipo: 'errorDni', mensaje: mensaje(error) })
+    );
+  }
+  function tomarCaptura() {
+    if (paciente.edad === undefined || solicitud.current || consulta.captura) return;
+    const id = consulta.capturaId ?? crypto.randomUUID();
+    dispatch({ tipo: 'prepararCaptura', id });
+    void operacion(
+      async (signal) => {
+        const captura = await obtenerCaptura(paciente, id, signal);
+        if (!signal.aborted) dispatch({ tipo: 'captura', captura });
+      },
+      (error) => dispatch({ tipo: 'errorCaptura', mensaje: mensaje(error) })
     );
   }
   function evaluar() {
@@ -359,6 +386,7 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
         voz={voz.voz}
         avisoVoz={voz.aviso}
         onBuscar={() => consultar()}
+        onCaptura={tomarCaptura}
         onDni={(valor) => {
           const limpio = valor.replace(/\D/g, '').slice(0, 8);
           dispatch({ tipo: 'dni', dni: limpio });

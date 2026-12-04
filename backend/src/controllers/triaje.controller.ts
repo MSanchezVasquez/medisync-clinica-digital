@@ -4,6 +4,7 @@ import { prisma } from '../lib/prisma.js';
 import { Prisma } from '@prisma/client';
 import { bloquearTriaje, ErrorUci } from '../services/uci.service.js';
 import { sincronizarIngresoDeTriaje } from '../services/triajeUci.service.js';
+import { medicionesDeCaptura } from '../services/mediciones.service.js';
 
 function capturaIngreso(valor: unknown): Prisma.InputJsonObject | undefined {
   if (!valor || typeof valor !== 'object') return;
@@ -31,6 +32,20 @@ function capturaIngreso(valor: unknown): Prisma.InputJsonObject | undefined {
     }
   }
   return { peso: entrada.peso, altura: entrada.altura, monitor: { frecuenciaCardiaca, temperatura, spo2, timestamp, estables: horas, fuentes: procedencia } };
+}
+
+async function resolverCaptura(valor: unknown, usuarioId: string | undefined, edad: unknown) {
+  if (valor == null) return undefined;
+  const id = (valor as { capturaId?: unknown }).capturaId;
+  if (id === undefined) {
+    const captura = capturaIngreso(valor);
+    if (!captura) throw new ErrorUci(400, 'La captura de ingreso contiene datos inválidos.');
+    return { captura };
+  }
+  const medida = typeof id === 'string' && usuarioId && await medicionesDeCaptura(id, usuarioId);
+  if (!medida || Number(edad) !== medida.edad)
+    throw new ErrorUci(422, 'La captura automática no corresponde a esta consulta.');
+  return medida;
 }
 
 export const obtenerDashboard = async (
@@ -149,11 +164,9 @@ export const crearTriaje = async (
       return;
     }
 
-    const captura = capturaIngreso(mediciones);
-    if (mediciones != null && !captura) {
-      res.status(400).json({ error: 'La captura de ingreso contiene datos inválidos.' });
-      return;
-    }
+    const medida = await resolverCaptura(mediciones, usuario?.id, edad);
+    const captura = medida?.captura;
+    const automatica = medida && 'edad' in medida ? medida.captura : undefined;
 
     const nuevoTriaje = await prisma.$transaction(async (tx) => {
       const triaje = await tx.triaje.create({
@@ -162,8 +175,8 @@ export const crearTriaje = async (
         nombreCompleto: nombreCompleto?.trim() || null,
         dni: dni?.trim() || null,
         edad: edad == null || edad === '' ? null : Number(edad),
-        peso: peso ? Number(peso) : null,
-        altura: altura ? Number(altura) : null,
+        peso: automatica ? Number(automatica.peso) : peso ? Number(peso) : null,
+        altura: automatica ? Number(automatica.altura) : altura ? Number(altura) : null,
         sexo: typeof sexo === 'string' ? sexo.trim() || null : null,
         ...(captura ? { mediciones: captura } : {}),
         telefono: telefono?.trim() || null,
@@ -191,6 +204,7 @@ export const crearTriaje = async (
 
     res.status(201).json(nuevoTriaje);
   } catch (error) {
+    if (error instanceof ErrorUci) { res.status(error.status).json({ error: error.message }); return; }
     if (consultaId && error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
       const existente = await prisma.triaje.findFirst({ where: { id: consultaId, medicoId: usuario?.id ?? null } });
       if (existente) {
@@ -224,11 +238,9 @@ export const actualizarTriaje = async (
       recomendacion,
     } = req.body;
 
-    const captura = capturaIngreso(mediciones);
-    if (mediciones != null && !captura) {
-      res.status(400).json({ error: 'La captura de ingreso contiene datos inválidos.' });
-      return;
-    }
+    const medida = await resolverCaptura(mediciones, req.usuario?.id, edad);
+    const captura = medida?.captura;
+    const automatica = medida && 'edad' in medida ? medida.captura : undefined;
 
     const triajeActualizado = await prisma.$transaction(async (tx) => {
       await bloquearTriaje(tx, id);
@@ -240,8 +252,8 @@ export const actualizarTriaje = async (
         nombreCompleto: nombreCompleto ? String(nombreCompleto).trim() : null,
         dni: dni ? String(dni).trim() : null,
         edad: edad == null || edad === '' ? null : Number(edad),
-        peso: peso ? Number(peso) : null,
-        altura: altura ? Number(altura) : null,
+        peso: automatica ? Number(automatica.peso) : peso ? Number(peso) : null,
+        altura: automatica ? Number(automatica.altura) : altura ? Number(altura) : null,
         ...(typeof sexo === 'string' ? { sexo: sexo.trim() || null } : {}),
         ...(captura ? { mediciones: captura, simulado: false } : {}),
         telefono: telefono ? String(telefono).trim() : null,

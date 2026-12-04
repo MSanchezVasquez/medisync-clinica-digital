@@ -1,11 +1,9 @@
-import { useState, type Dispatch, type FormEvent, type ReactNode } from 'react';
+import { useState, type Dispatch, type ReactNode } from 'react';
 import {
-  dimensionesValidas,
   entrevistaCompleta,
   faseSensor,
   fichaValida,
   listaSensores,
-  lecturaValida,
   nombresEtapas,
   plazos,
   sensores,
@@ -91,6 +89,7 @@ type Props = {
   avisoVoz: string;
   onDictar: () => void;
   onBuscar: () => void;
+  onCaptura: () => void;
   onDni: (dni: string) => void;
   onRecibir: () => void;
   onSiguiente: () => void;
@@ -207,54 +206,36 @@ export function HojaTriaje({ consulta, dispatch, ocupado, voz, avisoVoz, ...acci
   } else if (etapa === 'antropometria') {
     const listo = consulta.medir && consulta.transcurrido >= plazos.antropometria;
     const avance = Math.min(1, consulta.transcurrido / plazos.antropometria);
+    const captura = consulta.captura;
     contenido = (
       <div className="grid gap-3">
-        <div className="grid grid-cols-2 gap-2">
-          <Campo etiqueta="Peso (kg)">
-            <input
-              className={input}
-              type="number"
-              min={0.3}
-              max={500}
-              step={0.1}
-              value={paciente.peso ?? ''}
-              onChange={(e) =>
-                dispatch({ tipo: 'ficha', ficha: { peso: numero(e.currentTarget) } })
-              }
-            />
-          </Campo>
-          <Campo etiqueta="Talla (cm)">
-            <input
-              className={input}
-              type="number"
-              min={20}
-              max={280}
-              step={0.1}
-              value={paciente.altura ?? ''}
-              onChange={(e) =>
-                dispatch({ tipo: 'ficha', ficha: { altura: numero(e.currentTarget) } })
-              }
-            />
-          </Campo>
-        </div>
-        {consulta.medir && (
-          <div className="rounded-lg bg-teal-50 p-3 text-sm text-teal-950 dark:bg-teal-950 dark:text-teal-100">
-            <p role="status">{listo ? 'Peso y talla registrados' : 'Registrando peso y talla…'}</p>
-            <p className="mt-1 font-semibold tabular-nums">
-              {decimal.format(paciente.peso! * (0.8 + 0.2 * avance))} kg ·{' '}
-              {decimal.format(paciente.altura! * (0.9 + 0.1 * avance))} cm
-            </p>
+        <p role={consulta.errorCaptura ? 'alert' : 'status'} className="text-sm">
+          {consulta.errorCaptura ||
+            (listo ? 'Peso y talla registrados' : 'Registrando peso y talla automáticamente…')}
+        </p>
+        <dl className="grid grid-cols-2 gap-2 text-teal-950 dark:text-teal-100">
+          <div className="rounded-lg bg-teal-50 p-3 dark:bg-teal-950">
+            <dt className="text-sm">Peso</dt>
+            <dd className="mt-1 text-lg font-semibold tabular-nums" data-medicion="peso">
+              {captura ? decimal.format(captura.peso * (0.8 + 0.2 * avance)) : '—'} kg
+            </dd>
           </div>
-        )}
+          <div className="rounded-lg bg-teal-50 p-3 dark:bg-teal-950">
+            <dt className="text-sm">Talla</dt>
+            <dd className="mt-1 text-lg font-semibold tabular-nums" data-medicion="talla">
+              {captura ? Math.round(captura.talla * (0.9 + 0.1 * avance)) : '—'} cm
+            </dd>
+          </div>
+        </dl>
       </div>
     );
-    pie = consulta.medir ? (
-      <Boton onClick={acciones.onSiguiente} disabled={!listo}>
-        Siguiente
+    pie = consulta.errorCaptura ? (
+      <Boton onClick={acciones.onCaptura} disabled={ocupado}>
+        Reintentar medición
       </Boton>
     ) : (
-      <Boton onClick={() => dispatch({ tipo: 'medir' })} disabled={!dimensionesValidas(paciente)}>
-        Confirmar peso y talla
+      <Boton onClick={acciones.onSiguiente} disabled={!listo}>
+        Siguiente
       </Boton>
     );
   } else if (etapa === 'entrevista') {
@@ -267,7 +248,11 @@ export function HojaTriaje({ consulta, dispatch, ocupado, voz, avisoVoz, ...acci
         onDictar={acciones.onDictar}
       />
     );
-    pie = (
+    pie = consulta.errorCaptura ? (
+      <Boton onClick={acciones.onCaptura} disabled={ocupado}>
+        Reintentar medición
+      </Boton>
+    ) : (
       <Boton
         onClick={acciones.onEvaluar}
         disabled={ocupado || voz || !entrevistaCompleta(consulta)}
@@ -313,6 +298,12 @@ export function HojaTriaje({ consulta, dispatch, ocupado, voz, avisoVoz, ...acci
             <div>
               <dt className="font-semibold">Motivo</dt>
               <dd>{resultado.motivo}</dd>
+            </div>
+          )}
+          {resultado.modelo && (
+            <div>
+              <dt className="font-semibold">Modelo de IA</dt>
+              <dd>{resultado.modelo}</dd>
             </div>
           )}
         </dl>
@@ -458,18 +449,6 @@ function Entrevista({
   avisoVoz,
   onDictar,
 }: Pick<Props, 'consulta' | 'dispatch' | 'voz' | 'avisoVoz' | 'onDictar'>) {
-  function completar(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const datos = new FormData(e.currentTarget);
-    const lecturas: Consulta['lecturas'] = {};
-    for (const sensor of listaSensores) {
-      const texto = datos.get(sensor);
-      const valor = typeof texto === 'string' && texto.trim() !== '' ? Number(texto) : NaN;
-      if (lecturaValida(sensor, valor))
-        lecturas[sensor] = { valor, fecha: new Date().toISOString(), fuente: 'manual' };
-    }
-    dispatch({ tipo: 'lecturas', lecturas });
-  }
   return (
     <div className="grid gap-2.5">
       <Campo etiqueta="Transcripción de síntomas">
@@ -509,6 +488,7 @@ function Entrevista({
             </li>
           ))}
       </ul>
+      {consulta.errorCaptura && <p role="alert">{consulta.errorCaptura}</p>}
       <dl className="grid grid-cols-3 gap-1.5">
         {listaSensores.map((sensor) => {
           const lectura = consulta.lecturas[sensor];
@@ -520,40 +500,13 @@ function Entrevista({
               </dd>
               <dd className="text-[11px]">
                 {lectura
-                  ? (lectura.fuente === 'sensor' ? 'Sensor' : 'Manual') + ' · Estable'
+                  ? (lectura.fuente === 'automatica' ? 'Automático' : 'Registrado') + ' · Estable'
                   : estados[faseSensor(consulta, sensor)]}
               </dd>
             </div>
           );
         })}
       </dl>
-      {(consulta.transcurrido >= plazos.entrevista ||
-        listaSensores.some((sensor) => consulta.lecturas[sensor]?.fuente === 'manual')) && (
-        <details className="rounded-lg border border-slate-200 p-2 dark:border-slate-700">
-          <summary className="cursor-pointer text-sm font-semibold">
-            Ingresar signos manualmente
-          </summary>
-          <form onSubmit={completar} className="mt-2 grid grid-cols-3 gap-2">
-            {listaSensores.map((sensor) => (
-              <Campo key={sensor} etiqueta={sensores[sensor].etiqueta}>
-                <input
-                  className={input}
-                  name={sensor}
-                  type="number"
-                  min={sensores[sensor].min}
-                  max={sensores[sensor].max}
-                  step={sensor === 'temperatura' ? 0.1 : 1}
-                  defaultValue={consulta.lecturas[sensor]?.valor}
-                  required
-                />
-              </Campo>
-            ))}
-            <button type="submit" className={alterno + ' col-span-full'}>
-              Confirmar signos
-            </button>
-          </form>
-        </details>
-      )}
     </div>
   );
 }
