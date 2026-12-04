@@ -216,8 +216,11 @@ export function MonitorUci({
         color={senal === 'ACTIVA' ? '#47d294' : '#d0aa63'}
         brillo
       />
-      <BarraUci pos={[0.54, -0.713, -0.115]} alto={1.09} radio={0.043} />
-      <CajaUci pos={[0.27, -0.41, -0.103]} tam={[0.6, 0.087, 0.115]} color="#91a7a5" />
+      <BarraUci pos={[0.49, -0.74, -0.28]} alto={1.15} radio={0.062} color="#a9bdb7" />
+      <group rotation={[0, 0.42, 0]} position={[0.32, -0.41, -0.16]}>
+        <CajaUci pos={[0, 0, 0]} tam={[0.58, 0.09, 0.113]} color="#aac1b5" />
+        <BarraUci pos={[-0.24, 0.03, 0]} alto={0.17} radio={0.075} />
+      </group>
     </group>
   );
 }

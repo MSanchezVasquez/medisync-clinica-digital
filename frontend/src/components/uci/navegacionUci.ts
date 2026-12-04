@@ -11,7 +11,7 @@ export const rutaRondaUci: PuntoUci[] = [
   [7.63, 0, 3.14],
   [7.63, 0, 2.15],
 ];
-export const puertaUci: PuntoUci = [-8.98, 0, 3.48];
+export const puertaUci: PuntoUci = [-10.76, 0, 3.48];
 export const lateralCama = (n: number) => centroCama(n) - 1.72;
 
 export const obstaculosUci: RectanguloUci[] = [
@@ -41,7 +41,7 @@ export function rutaEnfermeria(cama: number): PuntoUci[] {
 
 export function rutaCamilla(cama: number): PuntoUci[] {
   const x = lateralCama(cama);
-  return [puertaUci, [-8.65, 0, 1.65], [x, 0, 1.65], [x, 0, centroZ]];
+  return [puertaUci, [-8.65, 0, 3.48], [-8.65, 0, 1.65], [x, 0, 1.65], [x, 0, centroZ]];
 }
 
 export function recorrerUci(ruta: PuntoUci[], avance: number) {
@@ -61,7 +61,8 @@ export function recorrerUci(ruta: PuntoUci[], avance: number) {
 
 export function libreEnUci([x, , z]: PuntoUci, ancho: number, fondo: number) {
   return (
-    x - ancho / 2 > -9.7 &&
+    (x - ancho / 2 > -9.7 ||
+      (x - ancho / 2 > -11.88 && z - fondo / 2 >= 2.13 && z + fondo / 2 <= 4.83)) &&
     x + ancho / 2 < 9.7 &&
     z - fondo / 2 > -5.2 &&
     z + fondo / 2 < 5.65 &&
@@ -72,6 +73,7 @@ export function libreEnUci([x, , z]: PuntoUci, ancho: number, fondo: number) {
 }
 
 export const tiemposTraslado = {
+  puerta: 760,
   llegada: 6100,
   asistencia: 7500,
   colchón: 9500,

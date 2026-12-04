@@ -16,7 +16,7 @@ const teclasMovimiento = new Set([
   'ArrowRight',
 ]);
 
-const inicial = new Vector3(0, 8.2, 11.6);
+const inicial = new Vector3(0, 8.9, 13);
 export function ControlesUci({
   vista,
   numero,
@@ -120,15 +120,23 @@ export function ControlesUci({
       const punto = objetivoPersonal.current;
       if (vista === 'general') {
         destino.current.copy(inicial);
-        foco.current.set(0, 0.25, -1.47);
+        foco.current.set(0, 0.54, -1.36);
       }
       if (vista === 'cama') {
         destino.current.set(x + 1.68, 3.06, 2.1);
         foco.current.set(x, 0.89, -2.18);
       }
+      if (vista === 'lateral') {
+        destino.current.set(x - 3.25, 2.12, -1.39);
+        foco.current.set(x, 0.95, -2.11);
+      }
+      if (vista === 'cenital') {
+        destino.current.set(x, 5.38, -1.99);
+        foco.current.set(x, 0.75, -2.22);
+      }
       if (vista === 'monitor') {
-        destino.current.set(x + 0.79, 2.31, -1.18);
-        foco.current.set(x + 1.08, 1.94, -3.8);
+        destino.current.set(x + 0.9, 2.12, -0.37);
+        foco.current.set(x + 1.08, 1.94, -1.74);
       }
       if (vista === 'personal') {
         destino.current.set(punto[0] + 1.42, 2.76, Math.min(5.2, punto[2] + 2.45));

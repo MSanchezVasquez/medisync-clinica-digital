@@ -115,7 +115,8 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
     if (blocker.state !== 'unblocked') return;
     const anterior = new URLSearchParams(location.search);
     const parametros = new URLSearchParams({ etapa: pagina });
-    if (anterior.get('debug') === 'colisiones') parametros.set('debug', 'colisiones');
+    const debug = anterior.get('debug');
+    if (debug === 'colisiones' || debug === 'escena') parametros.set('debug', debug);
     const search = '?' + parametros.toString();
     if (location.search === search) {
       ajustarHistoria.current = false;

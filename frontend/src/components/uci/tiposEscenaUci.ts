@@ -1,7 +1,8 @@
 import type { IngresoUci, MedicionUci } from '../../services/uciApi';
 import type { FaseUci } from '../../services/remedicionUci';
 
-export type VistaEscenaUci = 'general' | 'cama' | 'monitor' | 'personal' | 'libre';
+export type VistaEscenaUci =
+  'general' | 'cama' | 'lateral' | 'cenital' | 'monitor' | 'personal' | 'libre';
 export type MedicionEscenaUci = {
   cama: number;
   fase: FaseUci;

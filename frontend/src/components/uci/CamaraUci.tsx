@@ -11,6 +11,8 @@ const opciones: { id: VistaEscenaUci; nombre: string; forma: string }[] = [
     nombre: 'Enfocar cama',
     forma: 'M3 6v13m18-6v6M3 16h18m-1 0v-4a2 2 0 0 0-2-2h-8v6M6 12h2',
   },
+  { id: 'lateral', nombre: 'Ver cama de lado', forma: 'M3 17h18M4 6v11m16-7v7M5 13h14M7 10h4' },
+  { id: 'cenital', nombre: 'Ver cama desde arriba', forma: 'M7 3h10v18H7zM9 5h6v4H9zM7 11h10' },
   {
     id: 'monitor',
     nombre: 'Acercar al monitor',

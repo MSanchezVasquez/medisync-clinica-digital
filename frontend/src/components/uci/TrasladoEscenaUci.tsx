@@ -23,12 +23,14 @@ export function TrasladoEscenaUci({ traslado }: { traslado: TrasladoUci }) {
   const ocupando = t >= tiemposTraslado.asistencia && t < tiemposTraslado.colchón;
   const avance =
     t < tiemposTraslado.llegada
-      ? t / tiemposTraslado.llegada
+      ? (t - tiemposTraslado.puerta) / (tiemposTraslado.llegada - tiemposTraslado.puerta)
       : t < tiemposTraslado.conexion
         ? 1
         : 1 - (t - tiemposTraslado.conexion) / (tiemposTraslado.fin - tiemposTraslado.conexion);
   const { posicion, giro, distancia } = recorrerUci(ruta, avance);
-  const caminando = t < tiemposTraslado.llegada || t >= tiemposTraslado.conexion;
+  const moviendose = t < tiemposTraslado.llegada || t >= tiemposTraslado.conexion;
+  const caminando =
+    (t >= tiemposTraslado.puerta && t < tiemposTraslado.llegada) || t >= tiemposTraslado.conexion;
   const fraccion = suavizar(
     (t - tiemposTraslado.asistencia) / (tiemposTraslado.colchón - tiemposTraslado.asistencia)
   );
@@ -40,12 +42,12 @@ export function TrasladoEscenaUci({ traslado }: { traslado: TrasladoUci }) {
     : posicion[0];
   const pacienteZ = ocupando ? centroZ : posicion[2];
   const levantar = ocupando ? Math.sin(fraccion * Math.PI) * 0.18 : 0;
-  const rota = caminando ? giro + (t >= tiemposTraslado.conexion ? Math.PI : 0) : Math.PI / 2;
+  const rota = moviendose ? giro + (t >= tiemposTraslado.conexion ? Math.PI : 0) : Math.PI / 2;
   const paso = Math.max(0.75, distancia / 6.1);
   const ladoCamillero = Math.cos(rota) * 0.94;
   return (
     <group>
-      <group position={posicion}>
+      <group position={posicion} rotation={[0, moviendose ? giro : 0, 0]}>
         <CajaUci pos={[0, 0.66, 0]} tam={[0.96, 0.2, 2.49]} color="#78949b" />
         <CajaUci pos={[0, 0.8, 0]} tam={[0.91, 0.145, 2.44]} color="#d0e5d9" />
         <CajaUci pos={[0, 0.93, 1.24]} tam={[1.08, 0.055, 0.062]} color="#d3dfda" />
@@ -53,7 +55,7 @@ export function TrasladoEscenaUci({ traslado }: { traslado: TrasladoUci }) {
         <RuedasUci ancho={0.38} largo={1.01} />
       </group>
       {pacienteEnPantalla && (
-        <group position={[pacienteX, levantar, pacienteZ]}>
+        <group position={[pacienteX, levantar, pacienteZ]} rotation={[0, moviendose ? giro : 0, 0]}>
           <PacienteEscena
             ingreso={traslado.ingreso}
             respaldo={0}
@@ -68,6 +70,7 @@ export function TrasladoEscenaUci({ traslado }: { traslado: TrasladoUci }) {
         giro={rota}
         escala={0.98}
         uniforme="#31697f"
+        papel="camillero"
         gesto={caminando ? 'empujar_camilla' : 'señalar'}
         ritmo={paso}
         manos={caminando ? [0.93, 0.33] : undefined}
@@ -78,6 +81,7 @@ export function TrasladoEscenaUci({ traslado }: { traslado: TrasladoUci }) {
           giro={0.55}
           escala={0.93}
           uniforme="#327777"
+          papel="enfermería"
           gesto={ocupando ? 'señalar' : 'idle_respirando'}
           manos={ocupando ? [1.11, 0.33] : undefined}
         />

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { useFrame, useLoader } from '@react-three/fiber';
+import { createPortal, useFrame, useLoader } from '@react-three/fiber';
 import {
   AnimationMixer,
   LoopOnce,
@@ -7,11 +7,14 @@ import {
   MeshStandardMaterial,
   SkinnedMesh,
   type AnimationAction,
+  Vector3,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { ajustePies } from './navegacionTriaje';
+import { DepurarRig } from './DepurarRig';
+import { PulseraTriaje, type Pulsera } from './PulseraTriaje';
 
 type Punto = [number, number, number];
 export type Gesto =
@@ -70,6 +73,9 @@ export function PersonajeTriaje({
   fijarPose = false,
   negar = false,
   reposoUci,
+  pulsera,
+  papel = 'personaje',
+  objetivoMano,
 }: {
   posicion: Punto;
   giro?: number;
@@ -86,6 +92,9 @@ export function PersonajeTriaje({
   manos?: [alto: number, distancia: number];
   fijarPose?: boolean;
   negar?: boolean;
+  pulsera?: Pulsera;
+  papel?: string;
+  objetivoMano?: React.RefObject<Vector3>;
   reposoUci?: { respaldo: number; variante: 'joven' | 'adulto' | 'mayor'; quieto: boolean };
 }) {
   const gltf = useLoader(GLTFLoader, import.meta.env.BASE_URL + 'triaje/personaje.glb', (loader) =>
@@ -118,6 +127,8 @@ export function PersonajeTriaje({
     return { escena, mallas, mezclador: new AnimationMixer(escena) };
   }, [gltf.scene, piel, uniforme, fiebre, variante]);
   const movimiento = useRef<AnimationAction | null>(null);
+  const destino = useRef(new Vector3());
+  const antebrazo = personaje.escena.getObjectByName('anteI');
   useEffect(() => {
     const clip = gltf.animations.find((item) => item.name === gesto) ?? gltf.animations[0];
     const siguiente = personaje.mezclador.clipAction(clip);
@@ -151,6 +162,30 @@ export function PersonajeTriaje({
     if (pausa) return;
     personaje.mezclador.update(Math.min(delta, 0.055) * ritmo);
     if (manos) alinearBrazos(personaje.escena, manos);
+    if (objetivoMano && objetivoMano.current.lengthSq() > 0) {
+      const hombro = personaje.escena.getObjectByName('brazoD');
+      const codo = personaje.escena.getObjectByName('anteD');
+      if (hombro?.parent && codo) {
+        const punto = hombro.parent.worldToLocal(destino.current.copy(objetivoMano.current));
+        punto.sub(hombro.position);
+        const alto = -punto.y;
+        const alcance = Math.hypot(punto.x, punto.z);
+        const distancia = MathUtils.clamp(Math.hypot(alto, alcance), 0.06, 0.497);
+        const superior = 0.258;
+        const inferior = 0.244;
+        const flexion = Math.acos(
+          (distancia ** 2 - superior ** 2 - inferior ** 2) / (2 * superior * inferior)
+        );
+        hombro.rotation.set(
+          -Math.atan2(alcance, alto) +
+            Math.atan2(inferior * Math.sin(flexion), superior + inferior * Math.cos(flexion)),
+          -Math.atan2(punto.x, punto.z),
+          0,
+          'YXZ'
+        );
+        codo.rotation.set(-flexion, 0, 0);
+      }
+    }
     const tiempo = clock.elapsedTime + fase * 2;
     const parpadeo = Math.max(0, 1 - Math.abs((tiempo % 4.9) - 0.21) * 12);
     const mandibula = voz ? Math.abs(Math.sin(tiempo * 13) * 0.74 + 0.14) : 0;
@@ -180,6 +215,10 @@ export function PersonajeTriaje({
     <group position={posicion} rotation={[0, giro, 0]} scale={escala} dispose={null}>
       <group position={[0, -ajustePies, 0]}>
         <primitive object={personaje.escena} />
+        {pulsera && antebrazo && createPortal(<PulseraTriaje {...pulsera} />, antebrazo)}
+        {new URLSearchParams(window.location.search).get('debug') === 'escena' && (
+          <DepurarRig escena={personaje.escena} papel={papel} />
+        )}
       </group>
     </group>
   );

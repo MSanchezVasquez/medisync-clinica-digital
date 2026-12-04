@@ -1,9 +1,10 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { MathUtils, type Mesh } from 'three';
-import { faseSensor, valorSensor, type Consulta, type Urgencia } from '../../services/triajeEstado';
+import { MathUtils, Vector3, type Mesh } from 'three';
+import { faseSensor, valorSensor, type Consulta } from '../../services/triajeEstado';
 import { Caja, Rotulo } from './EntornoTriaje';
 import { PersonajeTriaje } from './PersonajeTriaje';
+import { coloresPulsera } from './coloresPulsera';
 import {
   anclas,
   destinos,
@@ -15,12 +16,6 @@ import {
   type Punto,
 } from './navegacionTriaje';
 
-const colores: Record<Urgencia, string> = {
-  ALTA: '#ed5d5e',
-  MEDIA: '#e9ad45',
-  BAJA: '#48c188',
-  NULA: '#98a7af',
-};
 function transicion(a: Punto, b: Punto, t: number): Punto {
   const avance = MathUtils.smoothstep(t, 0, 1);
   return [
@@ -100,6 +95,13 @@ export function CoreografiaTriaje({
   const evaluar = etapa === 'evaluando';
   const mostrarResultado = etapa === 'resultado' || etapa === 'derivacion' || etapa === 'fin';
   const derivar = etapa === 'derivacion' || etapa === 'fin';
+  const manoPaciente = useRef(new Vector3());
+  const progresoPulsera = reducido || derivar ? 1 : MathUtils.smoothstep(t, 0.2, 0.76);
+  const pulsera =
+    mostrarResultado && resultado
+      ? { urgencia: resultado.urgencia, progreso: progresoPulsera }
+      : undefined;
+  const colocandoPulsera = !reducido && etapa === 'resultado' && !!pulsera && t < 0.8;
   const perspectiva = escenaEn(consulta, reducido);
   const avatar = perspectiva.paciente;
   const cama = perspectiva.camilla;
@@ -147,7 +149,9 @@ export function CoreografiaTriaje({
       <PersonajeTriaje
         posicion={enfermera.posicion}
         giro={enfermera.giro}
-        gesto={asistiendo ? 'señalar' : enfermera.gesto}
+        gesto={asistiendo || colocandoPulsera ? 'señalar' : enfermera.gesto}
+        papel="enfermería"
+        objetivoMano={colocandoPulsera ? manoPaciente : undefined}
         pausa={pausa}
         ritmo={enfermera.ritmo * ritmo}
         uniforme="#267d77"
@@ -158,6 +162,7 @@ export function CoreografiaTriaje({
       {perspectiva.personas.map((persona, i) => (
         <PersonajeTriaje
           key={persona.nombre}
+          papel="personal de fondo"
           posicion={persona.posicion}
           giro={persona.giro}
           gesto={persona.gesto}
@@ -171,6 +176,8 @@ export function CoreografiaTriaje({
       {avatar && (
         <PersonajeTriaje
           posicion={avatar.posicion}
+          papel="paciente"
+          pulsera={pulsera ? { ...pulsera, destino: manoPaciente } : undefined}
           giro={avatar.giro}
           escala={escala}
           gesto={contando ? 'hablar_gesticulando' : avatar.gesto}
@@ -187,6 +194,7 @@ export function CoreografiaTriaje({
           <Camilla pos={cama.posicion} giro={cama.giro} />
           <PersonajeTriaje
             posicion={camillero.posicion}
+            papel="camillero"
             giro={camillero.giro}
             gesto={camillero.gesto}
             uniforme="#388199"
@@ -200,6 +208,8 @@ export function CoreografiaTriaje({
                 <PersonajeTriaje
                   posicion={[0, 0, 0]}
                   escala={escala}
+                  papel="paciente"
+                  pulsera={pulsera}
                   uniforme={uniforme}
                   gesto="acostarse"
                   pausa={pausa}
@@ -289,7 +299,7 @@ export function CoreografiaTriaje({
           })}
         </>
       )}
-      {mostrarResultado && resultado && (
+      {mostrarResultado && resultado && progresoPulsera > 0.8 && (
         <>
           <Rotulo
             titulo={resultado.urgencia}
@@ -300,21 +310,8 @@ export function CoreografiaTriaje({
                 : [1.78, 1.75, -0.31]
             }
             ancho={derivar ? 1.45 : 1.23}
-            color={colores[resultado.urgencia]}
+            color={coloresPulsera[resultado.urgencia]}
           />
-          {avatar && (
-            <mesh
-              position={[pacientePos[0] + 0.26, pacientePos[1] + 1.09, pacientePos[2] + 0.24]}
-              rotation={[0.38, 0, 0]}
-            >
-              <torusGeometry args={[0.057, 0.013, 8, 20]} />
-              <meshStandardMaterial
-                color={colores[resultado.urgencia]}
-                emissive={colores[resultado.urgencia]}
-                emissiveIntensity={0.3}
-              />
-            </mesh>
-          )}
         </>
       )}
       {derivar && resultado?.urgencia === 'BAJA' && (

@@ -13,7 +13,7 @@ import type {
 import { tiemposTraslado } from '../components/uci/navegacionUci';
 import { iniciarRelojUci, useAnimatedTraslado, useRelojUci } from '../hooks/useAnimatedTraslado';
 import { tiemposUci } from '../services/remedicionUci';
-import { EscenaUci } from '../components/uci/EscenaUci';
+import { SalaUci3D } from '../components/uci/SalaUci3D';
 import { ColaUci, PacienteUciPanel, SignosUciPanel, SintomasUci } from '../components/uci/PanelUci';
 import { pestanasUci, type PestanaUci } from '../components/uci/pestanasUci';
 import { useHistorialUci, useMovimientoReducido, useSalaUci } from '../hooks/useSalaUci';
@@ -200,7 +200,7 @@ export default function UciVirtual() {
       </div>
       <div className="uci-cabina">
         <section className="uci-escena" aria-label="Sala de cuidados intensivos">
-          <EscenaUci
+          <SalaUci3D
             camas={sala?.camas ?? []}
             numero={cama?.numero ?? 1}
             vista={vistaEscena}

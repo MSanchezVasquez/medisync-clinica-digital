@@ -85,8 +85,7 @@ function pieza(geometria, articulacion, material, x, y, z, forma) {
 }
 pieza(esfera(0.184, 0.13, 0.121), pelvis, 'pantalon', 0, 0.015, 0);
 pieza(capsula(0.163, 0.175, 1.24, 0.68), torso, 'uniforme', 0, 0.195, 0);
-pieza(esfera(0.094, 0.064, 0.024), torso, 'cuello', 0, 0.409, 0.1);
-pieza(capsula(0.062, 0.045), cabeza, 'piel', 0, -0.012, 0);
+pieza(capsula(0.062, 0.091, 0.94, 0.98), cabeza, 'piel', 0, -0.037, 0);
 pieza(esfera(0.133, 0.166, 0.121), cabeza, 'piel', 0, 0.111, 0);
 pieza(esfera(0.14, 0.112, 0.126), cabeza, 'cabello', 0, 0.205, -0.018);
 for (const lado of [-1, 1]) {
@@ -117,7 +116,7 @@ const paleta = {
   cabello: '#27282d',
   uniforme: '#1a6a73',
   pantalon: '#263747',
-  cuello: '#d9f6ed',
+
   labios: '#854d49',
   ojos: '#f4f7ec',
   pupila: '#283842',

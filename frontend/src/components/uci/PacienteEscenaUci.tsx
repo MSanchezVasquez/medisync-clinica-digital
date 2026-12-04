@@ -12,6 +12,7 @@ import {
 import type { IngresoUci } from '../../services/uciApi';
 import { BarraUci, CajaUci } from './EntornoUci';
 import { PersonajeTriaje } from './PersonajeTriaje';
+import { urgenciaPulsera } from './coloresPulsera';
 import { type PuntoUci, suavizar } from './navegacionUci';
 
 const limitar = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
@@ -25,7 +26,9 @@ function Manta({ ancho, largo, capa, suave }: Cobija & { suave: boolean }) {
     const geometria = new PlaneGeometry(ancho, largo, 36, 50);
     const puntos = geometria.getAttribute('position');
     for (let i = 0; i < puntos.count; ++i) {
-      const x = puntos.getX(i);
+      const xBase = puntos.getX(i);
+      const x =
+        xBase + Math.max(0, -xBase) * 1.25 * Math.exp(-((puntos.getY(i) - 0.41) ** 2) / 0.1);
       const y = puntos.getY(i);
       const u = x / ancho;
       const v = y / largo;
@@ -35,6 +38,7 @@ function Manta({ ancho, largo, capa, suave }: Cobija & { suave: boolean }) {
       const dobladillo = 0.06 * Math.pow(Math.abs(u) * 2, 6);
       const arrugas =
         Math.cos(x * 43 + y * 9) * Math.sin(y * 8) * 0.008 + Math.sin(y * 37 + x * 5) * 0.004;
+      puntos.setX(i, x);
       puntos.setZ(i, 0.085 + piernas * (0.062 + pies + rodilla) - dobladillo + arrugas);
     }
     geometria.computeVertexNormals();
@@ -109,6 +113,7 @@ export function PacienteEscena({
   conectado: boolean;
 }) {
   const perfil = ingreso.triaje;
+  const urgencia = urgenciaPulsera(perfil.urgencia);
   const escala = limitar((perfil.altura || 171) / 171, 0.76, 1.18);
   const complexion = limitar(Math.sqrt((perfil.peso || 68) / 68) / escala, 0.84, 1.19);
   const offset = 0.98 * escala;
@@ -126,13 +131,15 @@ export function PacienteEscena({
       >
         <PersonajeTriaje
           posicion={[0, 0, 0]}
-          uniforme="#aaced0"
+          uniforme="#85b9b7"
+          papel="paciente en cama"
+          pulsera={urgencia ? { urgencia } : undefined}
           gesto="acostarse"
           fijarPose
           reposoUci={{ respaldo, variante: variacion(perfil.edad), quieto: suave }}
         />
       </group>
-      <Manta ancho={0.95 * complexion} largo={1.48 * escala} capa={0.92} suave={suave} />
+      <Manta ancho={0.98 * complexion} largo={1.63 * escala} capa={0.935} suave={suave} />
       {conectado && (
         <group position={[-0.315 * complexion, 0.995, -0.02]}>
           <CajaUci pos={[0, 0, 0]} tam={[0.057, 0.039, 0.065]} color="#e5e7d9" />
