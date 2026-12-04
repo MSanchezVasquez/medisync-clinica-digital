@@ -9,7 +9,10 @@ globalThis.fetch = async (input, opciones) => {
     const urgencia = /QA (ALTA|MEDIA|BAJA|NULA)\b/.exec(texto)?.[1];
     if (!urgencia)
       return Response.json({ error: { status: 'RESOURCE_EXHAUSTED' } }, { status: 429 });
-    if (!/<mediciones>[\s\S]+Temperatura: 37.2[\s\S]+<\/mediciones>/.test(texto))
+    const signos = /<mediciones>([\s\S]+)<\/mediciones>/.exec(texto)?.[1] ?? '';
+    if (
+      !['Temperatura', 'SpO₂', 'Pulso', 'Peso', 'Talla'].every((nombre) => signos.includes(nombre))
+    )
       return Response.json({ error: { status: 'INVALID_ARGUMENT' } }, { status: 400 });
     await new Promise((ok) => setTimeout(ok, 2400));
     return Response.json({

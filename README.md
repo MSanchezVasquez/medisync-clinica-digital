@@ -18,7 +18,7 @@
 
 ### **Automatización, IoT & IA**
 * **RPA Bot:** Playwright (Extracción autónoma e interacción con interfaz web)
-* **IoT Emulator:** Node.js Edge Script (`DISP-UCI-04` emitiendo HR, Temp, SpO2 cada 5s)
+* **IoT Emulator:** Node.js Edge Script que publica pulso, temperatura y SpO₂ para los ingresos activos.
 * **No-Code / Low-Code:** Make.com (Canal automatizado de triaje por correo electrónico)
 * **Laboratorio IA:** Streamlit + Python (Auditoría de respuestas del modelo)
 
@@ -86,7 +86,7 @@ npx tsx rpa-bot/bot_reporte.ts
 
 ### 2. Emulador de Telemetría IoT en Tiempo Real
 
-Para iniciar la transmisión continua de constantes vitales (Cama 4 - `DISP-UCI-04`):
+Configura el puente y sus credenciales según la [guía de UCI](docs/ta5-uci-virtual.md). Para iniciarlo:
 
 ```bash
 node iot-device/iot-simulador.js
@@ -107,23 +107,13 @@ streamlit run streamlit/app.py
 
 ### 4. Sala de triaje y UCI virtual
 
-En Inicio, abre **Nueva consulta**. La sala se divide en siete páginas. Identifica al paciente por DNI, completa su edad y, si el proveedor de identidad no devuelve el nombre, escríbelo en la ficha. Registra peso y talla antes de la entrevista. La evaluación requiere síntomas confirmados y temperatura, SpO₂ y pulso capturados.
+En Inicio, abre **Nueva consulta**. Identifica a la persona por DNI y completa su edad. El backend genera una captura automática de peso, talla y signos para la consulta. Los valores se revelan durante la antropometría y la entrevista. La evaluación usa los síntomas confirmados y la captura completa del prototipo.
 
-La estación **DISP-TRIAJE-01** toma una sesión exclusiva al abrir Entrevista. El equipo de medición publica una lectura para esa sesión con el encabezado Authorization Bearer configurado en IOT_TRIAJE_TOKEN. Pasado el tiempo de espera, se habilita el ingreso manual. El JWT de la sesión y el token del equipo son distintos.
-
-El puente Node de la estación admite IOT_TRIAJE_INPUT, la ruta a un archivo JSON que debe actualizar el dispositivo con frecuenciaCardiaca, temperatura, spo2 y timestamp ISO 8601. El puente solo reenvía capturas posteriores al inicio de la sesión.
-
-~~~powershell
-$env:IOT_API_URL = 'http://localhost:3000/api/sensores'
-$env:IOT_TRIAJE_INPUT = 'C:\ruta\lectura-estacion.json'
-node iot-device/iot-simulador.js
-~~~
-
-El emulador de **Cama 4** sigue enviando telemetría al mismo endpoint. En **Cama 5**, el caso de triaje conserva los valores y las horas de captura al cortar y recuperar la señal. Una vez derivado el paciente, puedes abrir la UCI desde el historial.
+Los triajes de urgencia alta llegan a la cola de UCI. Los de urgencia media requieren una propuesta del personal. **Continuar en la UCI** e **Ingresar a cama** asignan la primera cama libre. El comando `pnpm --dir frontend run preview:local` compila y sirve la interfaz en el puerto 5192. Consulta la configuración de los equipos en la [guía de UCI](docs/ta5-uci-virtual.md).
 
 ## 🧪 Pruebas de Automatización e Integración
 
-1. **Monitoreo IoT:** Inicia el emulador y abre el monitor de Cama 4 en la UCI virtual. Pulso, temperatura y SpO₂ se actualizan con cada lectura.
+1. **Monitoreo IoT:** Inicia el emulador y selecciona una cama ocupada en la UCI virtual. Pulso, temperatura y SpO₂ se actualizan con cada lectura.
 2. **Flujo de Triaje IA:** Envía un caso sintomático desde el frontend o mediante el flujo automatizado de correo en **Make.com** para recibir la clasificación de urgencia.
 3. **Extracción RPA:** Ejecuta el comando `npx tsx rpa-bot/bot_reporte.ts` para presenciar la automatización del navegador completando credenciales y descargando informes clínicos.
 

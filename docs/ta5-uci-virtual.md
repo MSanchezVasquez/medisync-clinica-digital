@@ -1,81 +1,90 @@
 # UCI virtual de MediSync Perú
 
-Para abrir una compilación actual en el puerto 5192, ejecuta `pnpm --dir frontend run preview:local`. Detén la vista previa anterior antes de compilar. El script inicia el servidor al terminar la compilación correctamente.
+La aplicación local está en `http://127.0.0.1:5192/uci-virtual`. Para iniciar otra compilación, activa el backend, configura `VITE_API_URL` para esa API y ejecuta `pnpm --dir frontend run preview:local`. El comando inicia Vite después de una compilación satisfactoria. En una base administrada por Prisma, aplica las migraciones y regenera el cliente con `pnpm --dir backend exec prisma migrate deploy` y `pnpm --dir backend exec prisma generate`.
 
-## Flujo de atención
+## Flujo del operador
 
-1. Al guardar un triaje de urgencia **ALTA**, MediSync registra un ingreso pendiente y ofrece **Continuar en la UCI**. Un profesional revisa el caso antes de asignar cama.
-2. En el historial de un triaje **MEDIA**, un médico o enfermero puede seleccionar **Proponer ingreso a UCI**. El origen de la propuesta queda en la cola. **BAJA** y **NULA** quedan fuera de este flujo.
-3. La cola ordena los pendientes de urgencia alta primero y después por hora de llegada. **Ingresar a cama** propone la primera libre y permite elegir otra. Con la sala llena, el pendiente queda en **Esperando cama**.
-4. Después de confirmar, la escena reproduce la llegada, la transferencia lateral con la baranda baja y la conexión de los sensores. Si ya había un ingreso activo al abrir la página, la cama aparece ocupada directamente. El enlace `/uci-virtual?triaje=<id>` abre la cama o destaca el registro pendiente.
-5. **Paciente** muestra la ficha y la aceptación. **Síntomas** muestra el texto original, los chips y la hora de triaje. **Signos vitales** muestra la lectura reciente, los cambios desde el ingreso y el historial persistido. **Cola de ingreso** muestra los casos pendientes.
-6. **Volver a medir** inicia una solicitud compartida entre la escena y el panel. Se registra la primera captura recibida de esa cama con hora estrictamente posterior a la solicitud. A los 15 segundos se habilita el registro manual de pulso, temperatura y SpO₂. La pantalla muestra la hora y la fuente. El historial conserva el profesional responsable.
-7. **Egresar de la UCI** solicita confirmación y libera la cama. El historial del ingreso permanece accesible por su identificador en la API. La opción de eliminar el triaje conserva el contrato anterior y elimina sus relaciones por cascada una vez que el paciente ha egresado. El backend rechaza la eliminación durante una ocupación activa.
+1. En Inicio, abre **Nueva consulta**, ingresa el DNI y verifica la ficha. El triaje obtiene una captura del backend y revela peso y talla durante la antropometría. En entrevista, escribe o dicta los síntomas. La temperatura, el pulso y la SpO₂ aparecen cuando termina cada animación.
+2. Confirma los síntomas y evalúa. El modelo recibe los síntomas, la edad, el peso, la talla y los signos generados. La enfermera coloca la pulsera del color de la clasificación. Al derivar se guarda la ficha y queda disponible el informe PDF.
+3. Un triaje **ALTA** crea un pendiente de UCI. **Continuar en la UCI** asigna la primera cama libre a un médico o enfermero y abre el traslado del paciente. Los casos **MEDIA** llegan a la cola mediante **Proponer ingreso a UCI** en Resultado, Derivación o el historial. **BAJA** y **NULA** quedan fuera de la cola.
+4. **Ingresar a cama** asigna la primera cama libre desde la cola. La sala tiene cuatro camas. Cuando todas están ocupadas, la cola conserva los pendientes por urgencia y hora. El recuento se sincroniza al entrar y cada cinco segundos.
+5. La pestaña **Paciente** contiene la ficha y el origen de la clasificación. **Signos vitales** reúne valores actuales, diferencia respecto al ingreso, hora, señal, tendencias e historial. **Síntomas** conserva la transcripción y sus chips. **Cola** muestra pendientes y disponibilidad.
+6. **Volver a medir** solicita una medición por cama. Enfermería llega, coloca los sensores y obtiene los valores del backend. La temperatura se estabiliza unos tres segundos después de colocarlos y la SpO₂ y el pulso a los ocho segundos. El panel y el monitor muestran el resultado. El historial guarda hora, origen y profesional. El modo de movimiento reducido mantiene la secuencia mediante texto y un cambio visual suave.
+7. **Egresar de la UCI** libera la cama tras confirmación. El ingreso egresado conserva su historial. El rol **ADMIN** puede consultar la sala y gestionar personal. **MEDICO** y **ENFERMERO** gestionan la atención.
 
-Los perfiles **MEDICO** y **ENFERMERO** gestionan ingresos, mediciones y egresos. **ADMIN** consulta la sala y administra el personal. El monitor 3D muestra nombre, edad y DNI parcial. El DNI completo está en el panel autenticado. Los dispositivos reciben identificadores técnicos y signos asociados a las camas ocupadas.
+## Datos y telemetría
 
-## Migración y configuración
+`POST /api/mediciones/generar` requiere sesión. Devuelve talla en centímetros, peso en kilogramos, temperatura, SpO₂ y pulso, con identificador de captura, hora y origen **AUTOMATICA**. El backend conserva una captura por identificador y profesional. El triaje recupera sus valores canónicos cuando guarda o actualiza el registro. Una recarga conserva la captura de la consulta. Volver a la etapa de antropometría o entrevista, o repetirla, activa la toma de una captura nueva.
 
-La migración `backend/prisma/migrations/20261203190000_ingresos_uci/migration.sql` crea las tablas `IngresoUci` y `MedicionUci`. Incluye restricciones de estado, cama, DNI e ingresos activos. Para instalarla en una base configurada para MediSync, ejecutar desde el backend `pnpm exec prisma migrate deploy` y `pnpm exec prisma generate`. Los triajes anteriores conservan sus datos y se cursan por el flujo vigente cuando corresponde.
+La migración `20261204050000_rellenar_uci` lleva a la cola los triajes **ALTA** de las últimas 24 horas que carecen de ingreso. Conserva las mediciones históricas válidas y los egresos. Los registros de ejemplo históricos quedan excluidos. La migración de relleno usa PostgreSQL 16 o posterior.
 
-| Variable | Proceso | Efecto |
-| --- | --- | --- |
-| `UCI_CAMAS` | API | Capacidad de 1 a 4. Valor predeterminado 4. Configurar antes de ocupar camas. |
-| `IOT_UCI_TOKEN` | API y equipo | Credencial compartida para consultar las asignaciones y publicar capturas. |
-| `IOT_UCI_INPUT` | Puente IoT | Ruta al JSON leído por el puente. Cada clave es un identificador `DISP-UCI-01` a `DISP-UCI-04`. |
-| `IOT_API_URL` | Puente IoT | URL de `/api/sensores`. Si no se define, usa la API local en puerto 3000. |
-| `UCI_PERMITIR_EMULADOR`, `UCI_EMULADOR_TOKEN` | API y emulador de pruebas | Emulador de banco, requiere `NODE_ENV=test` y autorización explícita. Ejecutar el puente contra `localhost` o loopback con `UCI_PERMITIR_EMULADOR=1`. |
-| `VITE_UCI_UMBRALES_VISUALES` | Frontend | Con `1` activa bandas visuales orientativas. El valor predeterminado es desactivado. |
+El puente consulta `GET /api/uci/sala` con la credencial de dispositivo y publica en `POST /api/sensores` con `ingresoId`, dispositivo, hora y signos. La API exige que la cama y el ingreso sigan asociados. La señal pasa a desactualizada a los 15 s y a sin conexión a los 45 s. Las lecturas de señal se conservan en memoria hasta 30 muestras por ingreso. Las capturas de ingreso y de enfermería se guardan en PostgreSQL.
 
-El puente `node iot-device/iot-simulador.js` mantiene la estación de triaje y puede enviar lecturas de UCI. La entrada del equipo se indexa por dispositivo. Cada lectura contiene `ingresoId`, `timestamp` ISO 8601, `pulso`, `temperatura` y `spo2`. La API valida que la lectura pertenezca al ingreso activo de esa cama y que su hora sea posterior o igual al ingreso. Admite hasta 2 s de desfase hacia el futuro para relojes sincronizados. Conserva hasta 30 muestras recientes por ingreso en memoria. Las mediciones iniciales y solicitadas quedan en la base de datos.
-
-## Referencias visuales y tiempos
-
-Las bandas visuales son ejemplos pendientes de validación clínica. Se pueden ajustar en `frontend/src/services/presentacionUci.ts`. La banda de atención abarca los valores de su intervalo que quedan fuera del intervalo normal.
-
-| Lectura | Banda normal de ejemplo | Banda de atención de ejemplo | Rango de entrada |
-| --- | --- | --- | --- |
-| Pulso | 60–100 lpm | 45–125 lpm | 1–300 lpm |
-| Temperatura | 36,0–37,5 °C | 35,0–39,0 °C | 20–50 °C |
-| SpO₂ | 95–100 % | 91–100 % | 0–100 % |
-
-La señal se marca **desactualizada** a los 15 s y **sin conexión con el dispositivo** a los 45 s. En ambos casos se conserva la última lectura disponible. El plazo para registro manual es de 15 s. El movimiento del termómetro dura aproximadamente 3 s y la fase de pulsioxímetro y pulso dura 8 s desde la colocación, incluidos los 3 s en que coincide con el termómetro.
-
-La UCI virtual registra la aceptación del profesional. El mapeo entre urgencias de MediSync y prioridades de emergencia requiere validación institucional. [Priorización de la atención en El Peruano](https://elperuano.pe/noticia/300002-cuando-acudir-a-emergencias-conozca-como-se-prioriza-la-atencion-medica) · [Guía SCCM de ingreso, egreso y triaje en UCI](https://www.sccm.org/clinical-resources/guidelines/guidelines/icu-admission%2C-discharge%2C-and-triage-guidelines).
-
-Usar los tiempos de interfaz para el desarrollo. La frecuencia de monitorización clínica corresponde al servicio que atiende al paciente. Los datos personales requieren el tratamiento y los controles de acceso que determine el responsable del proyecto. [Royal College of Physicians, NEWS2](https://www.rcp.ac.uk/media/mrllczrj/news2-chart-4_clinical-response-to-news-trigger-thresholds_0.pdf) · [Ley 29733](https://www.gob.pe/institucion/congreso-de-la-republica/normas-legales/243470).
-
-## Cambios por archivo
-
-| Archivos | Cambio |
+| Variable | Uso |
 | --- | --- |
-| `backend/prisma/schema.prisma`, `backend/prisma/migrations/20261203190000_ingresos_uci/migration.sql` | Ingresos, mediciones, relaciones y unicidad parcial. |
-| `backend/src/app.ts`, `routes/uci.routes.ts`, `services/uci.service.ts` | Rutas de sala, propuesta, aceptación, ficha, re-medición, cancelación y egreso con roles y transacciones. |
-| `backend/src/controllers/triaje.controller.ts`, `services/triajeUci.service.ts`, `controllers/usuario.controller.ts` | Cola automática en altas, sincronización durante edición y alta de personal de Enfermería. |
-| `backend/src/controllers/sensor.controller.ts`, `routes/sensor.routes.ts`, `services/telemetriaUci.service.ts`, `iot-device/iot-simulador.js` | Credencial, vínculo entre dispositivo e ingreso, últimas muestras por cama y puente. |
-| `frontend/src/pages/Dashboard.tsx`, `components/HojaTriaje.tsx`, `components/ModalGestionUsuarios.tsx` | Indicador de ocupación, continuidad desde el historial y Gestión Personal. |
-| `frontend/src/pages/UciVirtual.tsx`, `components/ProtectedRoute.tsx`, `uci.css` | Cabina sin desplazamiento de página, asignación, pestañas, cámaras, visor WebXR cuando es compatible y pies de acción. |
-| `frontend/src/components/uci/PanelUci.tsx`, `pestanasUci.ts`, `MedicionUciPanel.tsx`, `services/presentacionUci.ts` | Ficha, síntomas, deltas, señales, historial y registro alternativo. |
-| `frontend/src/services/uciApi.ts`, `services/remedicionUci.ts`, `hooks/useSalaUci.ts`, `hooks/useRemedicionUci.ts`, `hooks/useBipUci.ts` | Sesión, consultas periódicas, fases compartidas y bip del termómetro. |
-| `frontend/src/components/uci/EscenaUci.tsx`, `EntornoUci.tsx`, `EquipoUci.tsx`, `PacienteEscenaUci.tsx`, `PersonajeTriaje.tsx` | Sala, instrumental, monitor, cuerpo articulado, manta y personal. |
-| `frontend/src/components/uci/TrasladoEscenaUci.tsx`, `ControlesUci.tsx`, `CamaraUci.tsx`, `navegacionUci.ts`, `tiposEscenaUci.ts`, `hooks/useAnimatedTraslado.ts` | Rutas, traslado y egreso, control del encuadre y animaciones. |
-| `backend/scripts/uci-api.test.mjs`, `frontend/scripts/uci-flujo.test.mjs`, `uci-colisiones.test.mjs` y `uci-navegador.mjs` | API, fases, colisiones y pruebas de navegador. |
+| `UCI_CAMAS` | Capacidad de la API. Predeterminado 4. |
+| `IOT_UCI_TOKEN` | Credencial de API y del equipo físico. |
+| `IOT_UCI_INPUT` | Archivo del puente físico con lecturas indexadas por identificador de dispositivo, derivado del número de cama. |
+| `IOT_API_URL` | URL de publicación del puente. Por defecto, la API local en el puerto 3000. |
+| `UCI_PERMITIR_EMULADOR`, `UCI_EMULADOR_TOKEN` | Habilitación explícita y credencial independiente. Usar entorno de pruebas o backend de desarrollo enlazado a loopback. |
+| `VITE_UCI_UMBRALES_VISUALES` | Con `0` desactiva el indicador de valores de ejemplo. |
 
-## Suposiciones de implementación
+`node iot-device/iot-simulador.js` inicia el puente con esas variables. En modo emulado, la API produce una variación pequeña a partir de la última medición guardada y el puente emite solo para camas ocupadas. El DNI completo queda en el panel autenticado. El monitor imprime el DNI enmascarado y el equipo recibe únicamente la asignación y los signos.
 
-- La cama se asigna después de la aceptación en la cola. Una URL de triaje pendiente abre el caso para que el personal elija.
-- El trazo del monitor se sincroniza con el pulso disponible. El equipo transmite signos escalares. Integrar una forma de onda de diagnóstico requeriría un contrato de hardware adicional.
-- Se emplea el esqueleto local de MediSync. La visualización ajusta talla, complexión y tres variantes de edad de forma aproximada. La interfaz muestra sexo cuando está presente en los datos.
-- El acceso desde dispositivos físicos, la equivalencia de categorías clínicas y la frecuencia de actualización deben validarse con el equipo a cargo antes del uso en atención.
+## Correcciones comprobadas
 
-## Comprobación
+| Hallazgo | Causa y corrección |
+| --- | --- |
+| Sala anterior sin pacientes del triaje | La versión que mostraba la captura de referencia tenía paneles por cama fija y un caso genérico. El recorrido actual consulta ingresos persistidos, asigna una cama libre y pinta la ficha de la persona. Se añadió el relleno para registros de las últimas 24 horas. |
+| Error del módulo en el puerto 5192 | El servidor anterior respondía **200 con text/html** al pedir `/assets/UciVirtual-BGt5JElM.js`. Era un nombre de una compilación anterior y el servidor aplicaba el fallback de navegación al recurso. En v4 el recurso ausente devuelve **404**, el HTML usa `no-cache` y los módulos con hash son `immutable`. Un fallo de precarga permite una recarga automática por ruta y muestra el aviso en español si persiste. |
+| Círculo del cuello | El GLB tenía una elipse denominada `cuello` de color `#d9f6ed` al frente del torso en el mismo nivel que la unión con la cabeza. Procedía del modelo. Se retiró y se amplió el volumen de piel unido a la cabeza para formar la unión continua. `?debug=escena` lista el grafo y señala geometrías a 25 cm o menos. |
+| Pulsera | El toro anterior estaba en una coordenada de la escena calculada a partir de la posición del paciente. Al mover el brazo, esa posición quedaba independiente de la muñeca. La banda nueva rodea `anteI` a 20,35 cm del codo y tiene 2,5 cm de ancho. La animación cierra la banda y revela el color al clasificar. Se conserva en derivación, camilla y cama. |
 
-- `node --test frontend/scripts/uci-colisiones.test.mjs frontend/scripts/uci-flujo.test.mjs` prueba las rutas de ida y vuelta, el paso sobre la baranda, los huesos de las piernas y las fases de medición.
-- `node --test backend/scripts/uci-api.test.mjs` usa una API aislada con `UCI_TEST_API` y `UCI_TEST_EQUIPO` para las pruebas de roles, concurrencia y captura.
-- `node frontend/scripts/uci-navegador.mjs` usa el frontend y la API locales mediante `MEDISYNC_WEB`, `MEDISYNC_API` e `IOT_UCI_TOKEN`. La prueba utiliza el proveedor controlado de triaje y guarda sus capturas y el resultado en `MEDISYNC_QA` o `test-results/uci-v3`.
+## Archivos de la entrega v4
 
-La verificación local completó el recorrido de triaje ALTA a egreso con un perfil de Enfermería, el registro por sensor, la vía manual, el cambio de cama con cancelación, la propuesta MEDIA desde el historial y la cola con las cuatro camas ocupadas. Se comprobó el panel móvil de 390 × 844 y la navegación de login, recarga, edición, PDF y eliminación. Las pruebas automáticas muestrearon 4 816 posiciones del recorrido de enfermería y camilla, además de la transferencia y los huesos de ambas piernas.
+| Archivo o grupo | Cambio |
+| --- | --- |
+| `backend/src/services/mediciones.service.ts`, `routes/mediciones.routes.ts`, `controllers/triaje.controller.ts` | Generación por perfil, persistencia, consulta idempotente y verificación de la captura al guardar. |
+| `backend/prisma/schema.prisma`, migraciones `20261204040000` y `20261204050000` | Tabla de capturas, origen automático y relleno de ingresos. |
+| `backend/src/routes/uci.routes.ts`, `services/uci.service.ts`, `services/telemetriaUci.service.ts`, `iot-device/iot-simulador.js` | Aceptación en un paso, medición automática, egreso y telemetría por ingreso. |
+| `frontend/src/pages/Triaje.tsx`, `components/HojaTriaje.tsx`, `services/triajeEstado.ts` | Antropometría y signos de solo lectura, progreso por sensor, recarga, repetición y acciones de UCI. |
+| `frontend/src/pages/UciVirtual.tsx`, `components/uci/PanelUci.tsx`, `MedicionUciPanel.tsx`, `hooks/useSalaUci.ts`, `hooks/useRemedicionUci.ts` | Sala, paneles, pacientes por cama, cola, lectura registrada y sincronización. |
+| `frontend/src/components/uci/SalaUci3D.tsx`, `ArquitecturaUci.tsx`, `PacienteEscenaUci.tsx`, `EquipoUci.tsx`, `ControlesUci.tsx` | Sala nueva, camas articuladas, luz cálida, cuerpo completo, manta con volumen, monitoreo y cámaras. |
+| `frontend/scripts/generar-personaje-triaje.mjs`, `frontend/public/triaje/personaje.glb`, `PersonajeTriaje.tsx`, `PulseraTriaje.tsx`, `DepurarRig.tsx` | Rig corregido, muñeca articulada, animación de pulsera y diagnóstico de mallas. |
+| `frontend/src/App.tsx`, `services/recargaChunk.ts`, `vite.config.ts`, `nginx.conf`, `package.json` | Recuperación del módulo perezoso, límite de recargas, cabeceras y arranque de la vista previa. |
+| `frontend/scripts/uci-navegador.mjs`, `uci-carga.mjs`, `triaje-estado.test.mjs`, `backend/scripts/uci-api.test.mjs`, `uci-relleno.test.mjs` | Verificación de navegador, compatibilidad, permisos, concurrencia y migración. |
 
-Playwright usó una base aislada, datos de control y WebGL por software. En una prueba adicional, Chrome con aceleración NVIDIA GeForce RTX 4050 Laptop promedió 117,7 fps durante 3,5 s, con cuatro camas ocupadas, vista general y resolución de 1366 × 818. La validación con sensores físicos, visor y otros equipos queda pendiente.
+## Medidas de ejemplo y activos
 
-La carpeta de evidencias contiene `01-cola.png`, `02-traslado.png`, `03-cama-ocupada.png`, `04-midiendo.png`, `05-resultado.png`, `06-sala-llena.png`, `07-movil.png` y los resultados `navegador.json`, `colisiones.txt`, `backend-uci.txt`, `emulador.txt` y `rendimiento.json`.
+Los rangos se documentan en `mediciones.service.ts`. El peso deriva de un IMC de 18,5 a 32 y de la talla generada por edad, con ajuste por sexo cuando existe. El 70 % de capturas se genera con valores de ejemplo de pulso 60–100 lpm, 36,1–37,4 °C y 95–100 % de SpO₂. El 30 % restante altera al menos un valor. La nueva medición varía hasta 3 lpm, 0,2 °C y un punto de SpO₂ por lectura. Son datos sintéticos. Los rangos de generación, el mapeo de urgencias, las bandas visuales, la frecuencia de monitoreo y el uso en atención requieren validación clínica.
+
+La sala, el mobiliario, las texturas de pantalla y el GLB con rig se generaron dentro del proyecto. No se descargaron modelos de terceros. El paquete raíz declara licencia ISC para el código y el generador. Three.js y Meshoptimizer se distribuyen bajo MIT. Véase [licencia del personaje](../frontend/public/triaje/LICENCIA.md).
+
+## Reproducir las pruebas
+
+- `node --test frontend/scripts/triaje-estado.test.mjs frontend/scripts/triaje-colisiones.test.mjs frontend/scripts/uci-colisiones.test.mjs frontend/scripts/uci-flujo.test.mjs` comprueba persistencia, retroceso, omisión, cuatro derivaciones, velocidades y 4 816 puntos del recorrido de UCI.
+- `node --test backend/scripts/uci-api.test.mjs` usa una API aislada indicada en `UCI_TEST_API` y la credencial de equipo `UCI_TEST_EQUIPO`.
+- `node --test backend/scripts/uci-relleno.test.mjs` usa el módulo PGlite indicado en `MEDISYNC_PGLITE` y crea una base en memoria para las pruebas SQL.
+- `node frontend/scripts/uci-navegador.mjs` usa `MEDISYNC_WEB`, `MEDISYNC_API`, `MEDISYNC_QA` y `UCI_EMULADOR_TOKEN`. El proveedor `triaje-proveedor-qa.mjs` se carga solo en el backend aislado de QA. Express, PostgreSQL, autorización, emulador y navegador ejecutan el flujo completo.
+- `node frontend/scripts/uci-carga.mjs` usa `MEDISYNC_WEB` y `MEDISYNC_DIST` para probar el módulo sano, el fallo recuperable y el fallo persistente. Los tres escenarios rechazan errores de página.
+
+La evidencia se generó con pacientes de prueba. Se conserva por separado del servidor local, que sigue usando la base existente y la configuración real de Gemini. La prueba con visor y equipos físicos queda pendiente.
+
+## Evidencia obtenida
+
+En una ejecución aislada del 4 de diciembre de 2026, el triaje sintético de Marta Salazar QA quedó unido al ingreso desde el guardado hasta el egreso.
+
+| Comprobación | Resultado observado |
+| --- | --- |
+| `GET /api/uci/sala` en otra pestaña | Ingreso `03e87156-51e5-40c3-a0cc-be417f248be5` en `PENDIENTE`, cama nula, triaje `b7fc76f4-1362-44fc-9246-351a50bd8d58`. |
+| Un clic desde Derivación | Mismo ingreso en `EN_CAMA`, cama 1, con nombre, DNI, edad, síntomas y mediciones. |
+| Nueva medición | Pulso 92 → 89 lpm, temperatura 36,1 → 36,2 °C y SpO₂ 98 → 97 %. Coinciden el monitor 3D, el panel y el registro SQL. Profesional de control Ana QA UCI y origen `AUTOMATICA`. |
+| Publicación del emulador | Lectura del dispositivo asignado a cama 1 con el mismo `ingresoId`, 87 lpm, 36,4 °C y 98 % de SpO₂. |
+| Egreso y asignación siguiente | SQL conserva el ingreso en `EGRESADO` con cama nula y dos mediciones. Una propuesta MEDIA ocupó la cama liberada con un clic desde Cola. |
+| Relleno SQL | El caso ALTA reciente generó un pendiente y preservó su medición. El caso con fecha de medición inválida generó el pendiente. El ALTA antiguo, el MEDIA y el ficticio quedaron fuera. El egreso siguió registrado tras ejecutar el relleno dos veces. |
+| Carga en 5192 | El módulo final devuelto por Vite respondió con HTTP 200, `text/javascript` y caché inmutable. El módulo obsoleto devolvió 404. Playwright registró 1 carga limpia, 2 intentos en la recuperación y 2 intentos con pantalla de error en el fallo persistente. Cero errores de página. |
+| Gemini configurado | `GET /api/estado-ia` devolvió activo. Una evaluación técnica sintética usando la clave local respondió HTTP 200. El recorrido Playwright usó un proveedor controlado para fijar el caso ALTA. |
+
+La matriz incluye los seis estados de UCI con ambas resoluciones y DPR 1 y 2. El script verifica las dimensiones físicas del PNG. También se conservaron las vistas lateral y cenital, el traslado, 12 acercamientos de cuello y 22 de muñeca. Chrome registró 142,8 fps en una ejecución de 4,5 s a 1366 × 768, DPR 1 y cuatro camas ocupadas sobre una NVIDIA GeForce RTX 4050 Laptop. La cifra depende del equipo y del navegador.
+
+Las pruebas de estado y colisiones del frontend pasaron junto con las 25 pruebas de IA, las pruebas HTTP de UCI, el relleno SQL y la regresión de navegador de historial, edición, eliminación y PDF. La búsqueda en fuentes, scripts y documentación quedó sin coincidencias para los identificadores, etiquetas y modos retirados.

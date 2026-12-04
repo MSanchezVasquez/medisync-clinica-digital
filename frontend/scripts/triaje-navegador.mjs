@@ -8,7 +8,6 @@ const { chromium } = process.env.MEDISYNC_PLAYWRIGHT
   : await import('playwright');
 const web = process.env.MEDISYNC_WEB || 'http://127.0.0.1:5203';
 const api = process.env.MEDISYNC_API || 'http://127.0.0.1:3033/api';
-const device = process.env.IOT_TRIAJE_TOKEN;
 const carpeta = resolve(process.env.MEDISYNC_QA || 'test-results/triaje-v2');
 const puntos = new Set([new URL(web).origin, new URL(api).origin]);
 const perfiles = [
@@ -138,44 +137,14 @@ async function captura(pag, nombre) {
   await pag.screenshot({ path: resolve(carpeta, nombre + '.png'), timeout: 25000 });
   capturas.push({ archivo: nombre + '.png', dpr });
 }
-async function fuenteSensor(pag) {
-  if (!device) throw new Error('Falta IOT_TRIAJE_TOKEN para probar la estación');
-  const activa = (await puesto(pag)).sesionSensor;
-  const headers = { Authorization: 'Bearer ' + device };
-  let datos;
-  for (let i = 0; i < 22; i++) {
-    datos = await apiJson('/sensores/estacion', { headers });
-    if (datos?.sesion === activa) break;
-    await esperar(300);
-  }
-  assert.equal(datos?.sesion, activa);
-  const lectura = {
-    dispositivoId: 'DISP-TRIAJE-01',
-    sesion: activa,
-    timestamp: new Date().toISOString(),
-    temperatura: 37.2,
-    spo2: 98,
-    frecuenciaCardiaca: 77,
-  };
-  const fuera = await fetch(api + '/sensores', {
-    method: 'POST',
-    headers: { ...headers, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...lectura, sesion: 'fuera-de-consulta' }),
-  });
-  assert.equal(fuera.status, 409);
-  await apiJson('/sensores', { method: 'POST', headers, body: JSON.stringify(lectura) });
-  await pag.getByText('Sensor · Estable', { exact: true }).first().waitFor();
-  assert.equal((await puesto(pag)).lecturas.temperatura.fecha, lectura.timestamp);
-}
-async function fuenteManual(pag) {
-  if (!(await pag.getByText('Ingresar signos manualmente', { exact: true }).isVisible()))
-    await saltar(pag);
-  await pag.getByText('Ingresar signos manualmente', { exact: true }).click();
-  await pag.getByLabel('Temperatura', { exact: true }).fill('37.2');
-  await pag.getByLabel('SpO₂', { exact: true }).fill('98');
-  await pag.getByLabel('Pulso', { exact: true }).fill('77');
-  await boton(pag, 'Confirmar signos').click();
-  await pag.getByText('Manual · Estable', { exact: true }).first().waitFor();
+async function capturaAutomatica(pag) {
+  await pag.waitForFunction(
+    () => document.body.innerText.split('Automático · Estable').length >= 4
+  );
+  const captura = await puesto(pag);
+  assert.equal(captura.captura.origen, 'AUTOMATICA');
+  assert.equal(captura.lecturas.temperatura.valor, captura.captura.temperatura);
+  return captura;
 }
 async function sintomas(pag, urgencia) {
   await pag
@@ -219,7 +188,13 @@ async function derivar(pag, urgencia, imagen) {
   if ((await puesto(pag)).etapa === 'derivacion') await saltar(pag);
   await pag.getByText('Derivación completada.', { exact: true }).waitFor();
 }
-async function recorrido(perfil, urgencia, fotos = false, conSensor = false, depurar = false) {
+async function recorrido(
+  perfil,
+  urgencia,
+  fotos = false,
+  comprobarRecarga = false,
+  depurar = false
+) {
   const { pag, context } = await contexto(perfil);
   const prefijo = perfil.width + 'x' + perfil.height + '-dpr' + perfil.dpr;
   const imagen = fotos ? (nombre) => captura(pag, prefijo + '-' + nombre) : undefined;
@@ -240,34 +215,29 @@ async function recorrido(perfil, urgencia, fotos = false, conSensor = false, dep
       await imagen('01-llegada');
       await boton(pag, 'Reanudar').click();
     }
-    if (await boton(pag, 'Siguiente').isVisible()) await boton(pag, 'Siguiente').click();
+    if ((await puesto(pag)).etapa === 'llegada') await saltar(pag);
     await etapa(pag, 'Identificación');
     await pag.getByLabel('DNI', { exact: true }).fill(dni);
-    if (conSensor) {
-      await pag.getByText(/escribe el nombre del paciente/i).waitFor();
-    }
+
     await pag.getByLabel('Nombre completo').fill('Paciente de control QA');
     await pag.getByLabel('Edad (años)').fill('44');
     if (imagen) await imagen('02-identificacion');
     await boton(pag, 'Siguiente').click();
     await etapa(pag, 'Antropometría');
-    await pag.getByLabel('Peso (kg)').fill('72.4');
-    await pag.getByLabel('Talla (cm)').fill('171');
-    await boton(pag, 'Confirmar peso y talla').click();
-    if (!(await boton(pag, 'Siguiente').isEnabled())) await saltar(pag);
+    await pag.waitForFunction(
+      () => JSON.parse(sessionStorage.getItem('medisync:triaje:v2'))?.captura
+    );
     if (imagen) await imagen('03-antropometria');
     await boton(pag, 'Siguiente').click();
     await etapa(pag, 'Entrevista');
     assert.equal(await boton(pag, 'Evaluar').isEnabled(), false);
     await sintomas(pag, urgencia);
-    assert.equal(await boton(pag, 'Evaluar').isEnabled(), false);
-    if (conSensor) await fuenteSensor(pag);
-    else await fuenteManual(pag);
+    const captura = await capturaAutomatica(pag);
     if (imagen) await imagen('04-entrevista');
-    if (conSensor) {
+    if (comprobarRecarga) {
       await pag.reload({ waitUntil: 'domcontentloaded' });
       await etapa(pag, 'Entrevista');
-      assert.equal((await puesto(pag)).lecturas.spo2.fuente, 'sensor');
+      assert.deepEqual((await capturaAutomatica(pag)).captura, captura.captura);
       assert.ok(await boton(pag, 'Evaluar').isEnabled());
     }
     await irResultado(pag, imagen);
@@ -279,12 +249,9 @@ async function recorrido(perfil, urgencia, fotos = false, conSensor = false, dep
     if (urgencia !== 'NULA') {
       const registro = despues.find(({ id }) => id === guardada.idGuardado);
       assert.equal(registro.dni, dni);
-      assert.equal(
-        registro.mediciones.monitor.fuentes.temperatura,
-        conSensor ? 'sensor' : 'manual'
-      );
+      assert.equal(registro.mediciones.monitor.fuentes.temperatura, 'automatica');
     }
-    casos.push({ urgencia, perfil: prefijo, fuente: conSensor ? 'sensor' : 'manual' });
+    casos.push({ urgencia, perfil: prefijo, fuente: 'automatica' });
     return { pag, context, guardada };
   } catch (error) {
     await pag
@@ -344,14 +311,14 @@ async function regresiones() {
     const restaurada = await puesto(pag);
     assert.deepEqual(restaurada.lecturas, {});
     assert.equal(restaurada.sintomas, '');
-    assert.equal(restaurada.paciente.peso, 72.4);
+    assert.ok((restaurada.captura?.capturaId ?? '') !== guardada.captura?.capturaId);
     await boton(pag, 'Atrás').click();
     await etapa(pag, 'Identificación');
     assert.equal((await puesto(pag)).paciente.peso, undefined);
     await boton(pag, 'Atrás').click();
     await etapa(pag, 'Llegada');
     await boton(pag, 'Recibir paciente').click();
-    await boton(pag, 'Siguiente').click();
+    if ((await puesto(pag)).etapa === 'llegada') await saltar(pag);
     await etapa(pag, 'Identificación');
     await pag.goBack({ waitUntil: 'domcontentloaded' });
     await etapa(pag, 'Llegada');

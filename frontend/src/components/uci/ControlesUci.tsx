@@ -127,7 +127,7 @@ export function ControlesUci({
         foco.current.set(x, 0.89, -2.18);
       }
       if (vista === 'lateral') {
-        destino.current.set(x - 3.25, 2.12, -1.39);
+        destino.current.set(x - 2.72, 2.12, -1.49);
         foco.current.set(x, 0.95, -2.11);
       }
       if (vista === 'cenital') {
