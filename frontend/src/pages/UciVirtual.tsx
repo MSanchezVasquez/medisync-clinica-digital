@@ -1,12 +1,22 @@
+import { useBipUci } from '../hooks/useBipUci';
 import { faseTexto } from '../services/remedicionUci';
 import { useRemedicionUci } from '../hooks/useRemedicionUci';
 import { MedicionUciPanel } from '../components/uci/MedicionUciPanel';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { CamaraUci } from '../components/uci/CamaraUci';
+import type {
+  MedicionEscenaUci,
+  TrasladoUci,
+  VistaEscenaUci,
+} from '../components/uci/tiposEscenaUci';
+import { tiemposTraslado } from '../components/uci/navegacionUci';
+import { iniciarRelojUci, useAnimatedTraslado, useRelojUci } from '../hooks/useAnimatedTraslado';
+import { tiemposUci } from '../services/remedicionUci';
 import { EscenaUci } from '../components/uci/EscenaUci';
 import { ColaUci, PacienteUciPanel, SignosUciPanel, SintomasUci } from '../components/uci/PanelUci';
 import { pestanasUci, type PestanaUci } from '../components/uci/pestanasUci';
-import { useHistorialUci, useSalaUci } from '../hooks/useSalaUci';
+import { useHistorialUci, useMovimientoReducido, useSalaUci } from '../hooks/useSalaUci';
 import { perfilUci, permiteGestionarUci, uci, type IngresoUci } from '../services/uciApi';
 import '../uci.css';
 
@@ -14,6 +24,13 @@ export default function UciVirtual() {
   const [params, setParams] = useSearchParams();
   const triaje = params.get('triaje');
   const { sala, avisoRed, revisar, manejarError } = useSalaUci();
+  const reducido = useMovimientoReducido();
+  const [traslado, setTraslado] = useState<TrasladoUci>();
+  const [camara, setCamara] = useState<VistaEscenaUci>();
+  const [regreso, setRegreso] = useState<{ cama: number; inicio: number; avance: number }>();
+  const tiempoRegreso = useRelojUci(regreso?.inicio, tiemposUci.regreso);
+  const tiempoTraslado = useAnimatedTraslado(traslado);
+  const enTraslado = !reducido && tiempoTraslado < tiemposTraslado.fin;
   const [numero, setNumero] = useState(1);
   const [vista, setVista] = useState<PestanaUci>();
   const [ingresar, setIngresar] = useState<IngresoUci>();
@@ -32,15 +49,62 @@ export default function UciVirtual() {
   const perfil = perfilUci();
   const puedeGestionar = permiteGestionarUci(perfil.rol);
   const medicion = useRemedicionUci(ingreso, historial, perfil.id, revisar, manejarError);
+  useBipUci(medicion.fase, medicion.transcurrido);
+
+  useEffect(() => {
+    if (!regreso) return;
+    const limpiar = window.setTimeout(() => setRegreso(undefined), tiemposUci.regreso);
+    return () => window.clearTimeout(limpiar);
+  }, [regreso]);
+
+  const renderMedicion: MedicionEscenaUci | undefined = regreso
+    ? {
+        cama: regreso.cama,
+        fase: 'REGRESANDO',
+        transcurrido: tiempoRegreso,
+        regresoDesde: 0,
+        avanceRegreso: regreso.avance,
+      }
+    : cama
+      ? { ...medicion, cama: cama.numero }
+      : undefined;
+  const vistaEscena = camara ?? (vinculada ? 'cama' : 'general');
+  const tramo = !enTraslado
+    ? ''
+    : traslado?.tipo === 'egreso'
+      ? 'Traslado de egreso'
+      : tiempoTraslado < tiemposTraslado.colchón
+        ? 'Traslado a la cama'
+        : 'Conectando los sensores';
 
   async function cambiarCama(n: number) {
-    if (ocupado || medicion.pendiente || n === cama?.numero) return;
-    if (await medicion.cancelar()) elegir(n);
+    if (ocupado || medicion.pendiente) return;
+    if (n === cama?.numero) {
+      setVista('Paciente');
+      setCamara('cama');
+      return;
+    }
+    if (await medicion.cancelar()) {
+      if (cama && medicion.cancelable && medicion.propio && !reducido)
+        setRegreso({
+          cama: cama.numero,
+          inicio: iniciarRelojUci(),
+          avance: Math.max(
+            0,
+            Math.min(
+              1,
+              (medicion.transcurrido - tiemposUci.salida) / (tiemposUci.llegada - tiemposUci.salida)
+            )
+          ),
+        });
+      elegir(n);
+    }
   }
 
   function elegir(n: number) {
     setParams({}, { replace: true });
     setNumero(n);
+    setCamara('cama');
     setVista('Paciente');
     medicion.limpiarAviso();
     setIngresar(undefined);
@@ -53,11 +117,20 @@ export default function UciVirtual() {
     setOcupado(true);
     setAviso('');
     try {
-      await uci('/ingresos/' + ingresar.id + '/aceptar', {
+      const aceptado = await uci<IngresoUci>('/ingresos/' + ingresar.id + '/aceptar', {
         method: 'PATCH',
         body: JSON.stringify({ cama: destino }),
       });
       elegir(destino);
+      if (!reducido) {
+        setTraslado({
+          cama: destino,
+          ingreso: { ...ingresar, ...aceptado },
+          tipo: 'ingreso',
+          inicio: iniciarRelojUci(),
+        });
+        setCamara('general');
+      }
       setAviso('Ingreso aceptado · Cama ' + destino);
       revisar();
     } catch (error) {
@@ -75,7 +148,13 @@ export default function UciVirtual() {
     setAviso('');
     try {
       await uci('/ingresos/' + ingreso.id + '/egresar', { method: 'PATCH' });
-      if (cama) elegir(cama.numero);
+      if (cama) {
+        elegir(cama.numero);
+        if (!reducido) {
+          setTraslado({ cama: cama.numero, ingreso, tipo: 'egreso', inicio: iniciarRelojUci() });
+          setCamara('general');
+        }
+      }
       setAviso('Egreso registrado. La cama está disponible.');
       revisar();
     } catch (error) {
@@ -103,8 +182,18 @@ export default function UciVirtual() {
           <EscenaUci
             camas={sala?.camas ?? []}
             numero={cama?.numero ?? 1}
+            vista={vistaEscena}
+            suave={reducido}
+            traslado={traslado}
+            medicion={renderMedicion}
             alElegir={(n) => void cambiarCama(n)}
           />
+          <CamaraUci vista={vistaEscena} seleccionar={setCamara} />
+          {tramo && (
+            <p className="uci-traslado" role="status">
+              {tramo} · Cama {traslado?.cama}
+            </p>
+          )}
           <div className="uci-camas" aria-label="Camas de UCI">
             {sala?.camas.map((c) => (
               <button
@@ -116,7 +205,13 @@ export default function UciVirtual() {
                 onClick={() => void cambiarCama(c.numero)}
               >
                 <strong>Cama {c.numero}</strong>
-                <small>{c.ingreso ? 'Ocupada' : 'Libre'}</small>
+                <small>
+                  {c.ingreso
+                    ? 'Ocupada'
+                    : enTraslado && traslado?.cama === c.numero && traslado.tipo === 'egreso'
+                      ? 'Egreso'
+                      : 'Libre'}
+                </small>
               </button>
             ))}
           </div>
@@ -239,7 +334,7 @@ export default function UciVirtual() {
               <MedicionUciPanel
                 key={ingreso.id + ':' + (medicion.fase === 'LISTO')}
                 medicion={medicion}
-                ocupada={ocupado}
+                ocupada={ocupado || enTraslado}
               />
             )}
             {pestana !== 'Cola de ingreso' && !puedeGestionar && medicion.fase !== 'LISTO' && (
@@ -274,8 +369,10 @@ export default function UciVirtual() {
                 <button
                   className="uci-boton"
                   type="button"
-                  disabled={ocupado}
-                  onClick={() => setConfirmarEgreso(true)}
+                  disabled={ocupado || enTraslado || medicion.fase !== 'LISTO'}
+                  onClick={() => {
+                    if (!enTraslado) setConfirmarEgreso(true);
+                  }}
                 >
                   Egresar de la UCI
                 </button>

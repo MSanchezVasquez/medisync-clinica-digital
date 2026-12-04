@@ -1,6 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { MathUtils, PerspectiveCamera } from 'three';
+import { MathUtils, Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three';
+
+import { centroCama, libreEnUci, type PuntoUci } from './navegacionUci';
+import type { VistaEscenaUci } from './tiposEscenaUci';
 
 const teclasMovimiento = new Set([
   'KeyW',
@@ -13,48 +16,43 @@ const teclasMovimiento = new Set([
   'ArrowRight',
 ]);
 
-export type VistaUci = {
-  position: [number, number, number];
-  rotation: [number, number, number];
-  fov: number;
-};
-
+const inicial = new Vector3(0, 8.2, 11.6);
 export function ControlesUci({
-  vistaInicial,
-  reencuadres,
+  vista,
+  numero,
+  suave,
+  objetivoPersonal,
 }: {
-  vistaInicial: VistaUci;
-  reencuadres: number;
+  vista: VistaEscenaUci;
+  numero: number;
+  suave: boolean;
+  objetivoPersonal: React.RefObject<PuntoUci>;
 }) {
   const { camera, gl, size } = useThree();
   const teclas = useRef(new Set<string>());
-
-  useEffect(() => {
-    if (gl.xr.isPresenting) return;
-
-    teclas.current.clear();
-    camera.position.set(...vistaInicial.position);
-    camera.rotation.set(...vistaInicial.rotation, 'YXZ');
-  }, [camera, gl, reencuadres, vistaInicial]);
+  const destino = useRef(new Vector3());
+  const foco = useRef(new Vector3());
+  const matriz = useRef(new Matrix4());
+  const giro = useRef(new Quaternion());
+  const primera = useRef(true);
 
   useEffect(() => {
     if (!(camera instanceof PerspectiveCamera) || size.width === 0 || size.height === 0) return;
-
-    // Mantiene visibles la cama y el equipo en pantallas estrechas.
     const aspecto = size.width / size.height;
-    const tangenteVertical = Math.max(
-      Math.tan(MathUtils.degToRad(vistaInicial.fov / 2)),
-      Math.tan(MathUtils.degToRad(31)) / aspecto
+    const minHorizontal = vista === 'general' ? 36 : 23;
+    const tangente = Math.max(
+      Math.tan(MathUtils.degToRad(23)),
+      Math.tan(MathUtils.degToRad(minHorizontal)) / aspecto
     );
-    camera.setFocalLength(camera.getFilmHeight() / (2 * tangenteVertical));
-  }, [camera, size.width, size.height, vistaInicial.fov]);
-
+    camera.setFocalLength(camera.getFilmHeight() / (2 * tangente));
+    camera.updateProjectionMatrix();
+  }, [camera, size.width, size.height, vista]);
   useEffect(() => {
     const canvas = gl.domElement;
     let puntero: { id: number; x: number; y: number } | undefined;
 
     const enfocar = (event: PointerEvent) => {
-      if (!event.isPrimary || event.button !== 0 || gl.xr.isPresenting) return;
+      if (vista !== 'libre' || !event.isPrimary || event.button !== 0 || gl.xr.isPresenting) return;
       canvas.focus({ preventScroll: true });
       puntero = { id: event.pointerId, x: event.clientX, y: event.clientY };
     };
@@ -77,7 +75,7 @@ export function ControlesUci({
     };
 
     const presionarTecla = (event: KeyboardEvent) => {
-      if (!teclasMovimiento.has(event.code)) return;
+      if (vista !== 'libre' || !teclasMovimiento.has(event.code)) return;
       event.preventDefault();
       teclas.current.add(event.code);
     };
@@ -113,10 +111,42 @@ export function ControlesUci({
       canvas.removeEventListener('blur', limpiar);
       window.removeEventListener('blur', limpiar);
     };
-  }, [camera, gl]);
+  }, [camera, gl, vista]);
 
   useFrame(({ camera, gl }, delta) => {
-    if (gl.xr.isPresenting || teclas.current.size === 0) return;
+    if (gl.xr.isPresenting) return;
+    const x = centroCama(numero);
+    if (vista !== 'libre') {
+      const punto = objetivoPersonal.current;
+      if (vista === 'general') {
+        destino.current.copy(inicial);
+        foco.current.set(0, 0.25, -1.47);
+      }
+      if (vista === 'cama') {
+        destino.current.set(x + 1.68, 3.06, 2.1);
+        foco.current.set(x, 0.89, -2.18);
+      }
+      if (vista === 'monitor') {
+        destino.current.set(x + 0.79, 2.31, -1.18);
+        foco.current.set(x + 1.08, 1.94, -3.8);
+      }
+      if (vista === 'personal') {
+        destino.current.set(punto[0] + 1.42, 2.76, Math.min(5.2, punto[2] + 2.45));
+        foco.current.set(punto[0], 1.04, punto[2]);
+      }
+      const avance = suave || primera.current ? 1 : 1 - Math.exp(-Math.min(delta, 0.06) * 5);
+      camera.position.lerp(destino.current, avance);
+      matriz.current.lookAt(camera.position, foco.current, camera.up);
+      giro.current.setFromRotationMatrix(matriz.current);
+      camera.quaternion.slerp(giro.current, avance);
+      primera.current = false;
+      return;
+    }
+    if (camera.position.y > 2.8 || camera.position.z > 5.32) {
+      camera.position.set(MathUtils.clamp(x - 1.5, -8.8, 8.8), 2.2, 1.9);
+      camera.lookAt(x, 0.97, -2.14);
+    }
+    if (teclas.current.size === 0) return;
 
     const adelante = Number(teclas.current.has('KeyW') || teclas.current.has('ArrowUp'));
     const atras = Number(teclas.current.has('KeyS') || teclas.current.has('ArrowDown'));
@@ -128,11 +158,17 @@ export function ControlesUci({
     const seno = Math.sin(camera.rotation.y);
     const coseno = Math.cos(camera.rotation.y);
 
-    camera.position.set(
-      MathUtils.clamp(camera.position.x + paso * (lateral * coseno - avance * seno), -3.5, 3.5),
-      camera.position.y,
-      MathUtils.clamp(camera.position.z - paso * (lateral * seno + avance * coseno), -3.35, 3.55)
+    const nx = MathUtils.clamp(
+      camera.position.x + paso * (lateral * coseno - avance * seno),
+      -9.12,
+      9.12
     );
+    const nz = MathUtils.clamp(
+      camera.position.z - paso * (lateral * seno + avance * coseno),
+      -4.86,
+      5.32
+    );
+    if (libreEnUci([nx, 0, nz], 0.38, 0.38)) camera.position.set(nx, camera.position.y, nz);
   });
 
   return null;

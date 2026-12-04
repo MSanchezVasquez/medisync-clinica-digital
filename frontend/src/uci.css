@@ -360,3 +360,27 @@
 .uci-medicion input {
   width: 100%;
 }
+
+.uci-traslado {
+  position: absolute;
+  left: 0.55rem;
+  bottom: 0.64rem;
+  z-index: 2;
+  max-width: 48%;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 650;
+  border-radius: 0.42rem;
+  color: #fff;
+  background: #132630ed;
+}
+.uci-camara {
+  z-index: 3;
+}
+.uci-camara button {
+  padding: 0.36rem;
+}
+.uci-acciones {
+  max-height: 29dvh;
+  overflow-y: auto;
+}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { esperaManual, faseEn, type FaseUci } from '../services/remedicionUci';
+import { esperaManual, faseEn, tiemposUci, type FaseUci } from '../services/remedicionUci';
 import { uci, type IngresoUci, type MedicionUci, type SignosUci } from '../services/uciApi';
 
 type Peticion = { solicitudId: string; solicitadaEn: string; solicitadaPorId: string | null };
@@ -48,6 +48,23 @@ export function useRemedicionUci(
   const desde = sesion ? Date.parse(sesion.solicitadaEn) : 0;
   const transcurrido = sesion ? Math.max(0, ahora - desde) : 0;
   const cancelada = sesion?.cancelada;
+  const resultadoEn = resultado ? Date.parse(resultado.tomadaEn) - desde : undefined;
+  const regresoDesde =
+    cancelada === undefined
+      ? resultadoEn === undefined
+        ? undefined
+        : Math.max(resultadoEn, tiemposUci.oxigenoPulso) + tiemposUci.resultado
+      : cancelada - desde;
+  const avanceRegreso =
+    cancelada === undefined
+      ? 1
+      : Math.min(
+          1,
+          Math.max(
+            0,
+            (cancelada - desde - tiemposUci.salida) / (tiemposUci.llegada - tiemposUci.salida)
+          )
+        );
   const sinSolicitud =
     !activaId &&
     !resultado &&
@@ -56,11 +73,7 @@ export function useRemedicionUci(
     ahora - sesion.confirmadaEn > 4000;
   const fase: FaseUci =
     sesion && !sinSolicitud
-      ? faseEn(
-          transcurrido,
-          resultado ? Date.parse(resultado.tomadaEn) - desde : undefined,
-          cancelada === undefined ? undefined : cancelada - desde
-        )
+      ? faseEn(transcurrido, resultadoEn, cancelada === undefined ? undefined : cancelada - desde)
       : 'LISTO';
 
   useEffect(() => {
@@ -156,6 +169,8 @@ export function useRemedicionUci(
 
   return {
     fase,
+    regresoDesde,
+    avanceRegreso,
     transcurrido,
     resultado,
     pendiente,

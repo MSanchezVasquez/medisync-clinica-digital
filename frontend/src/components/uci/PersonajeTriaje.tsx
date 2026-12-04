@@ -69,6 +69,7 @@ export function PersonajeTriaje({
   manos,
   fijarPose = false,
   negar = false,
+  reposoUci,
 }: {
   posicion: Punto;
   giro?: number;
@@ -85,10 +86,12 @@ export function PersonajeTriaje({
   manos?: [alto: number, distancia: number];
   fijarPose?: boolean;
   negar?: boolean;
+  reposoUci?: { respaldo: number; variante: 'joven' | 'adulto' | 'mayor'; quieto: boolean };
 }) {
   const gltf = useLoader(GLTFLoader, import.meta.env.BASE_URL + 'triaje/personaje.glb', (loader) =>
     loader.setMeshoptDecoder(MeshoptDecoder)
   );
+  const variante = reposoUci?.variante;
   const personaje = useMemo(() => {
     const escena = clone(gltf.scene);
     escena.updateMatrixWorld(true);
@@ -103,11 +106,17 @@ export function PersonajeTriaje({
       const material = objeto.material as MeshStandardMaterial;
       if (objeto.name === 'uniforme') material.color.set(uniforme);
       if (objeto.name === 'piel' || objeto.name === 'menton') material.color.set(piel);
+      if (variante) {
+        if (objeto.name === 'cabello' && variante === 'mayor') material.color.set('#8f9190');
+        if (objeto.name === 'cabello' && variante === 'joven') material.color.set('#362720');
+        if (objeto.name === 'credencial') objeto.visible = false;
+        if (objeto.name === 'zapatos') material.color.set('#9baca6');
+      }
       if (objeto.name === 'mejilla') material.color.set(fiebre ? '#d17c6b' : piel);
       mallas.push(objeto);
     });
     return { escena, mallas, mezclador: new AnimationMixer(escena) };
-  }, [gltf.scene, piel, uniforme, fiebre]);
+  }, [gltf.scene, piel, uniforme, fiebre, variante]);
   const movimiento = useRef<AnimationAction | null>(null);
   useEffect(() => {
     const clip = gltf.animations.find((item) => item.name === gesto) ?? gltf.animations[0];
@@ -147,6 +156,19 @@ export function PersonajeTriaje({
     const mandibula = voz ? Math.abs(Math.sin(tiempo * 13) * 0.74 + 0.14) : 0;
     animarRostro(personaje.mallas, parpadeo, mandibula);
     const cabeza = personaje.escena.getObjectByName('cabeza');
+    if (reposoUci) {
+      const reloj = reposoUci.quieto ? 0 : tiempo;
+      const torso = personaje.escena.getObjectByName('torso');
+      const ante = personaje.escena.getObjectByName('anteI');
+      if (torso) {
+        torso.rotation.x =
+          reposoUci.respaldo + (reposoUci.quieto ? 0 : Math.sin(reloj * 2.6) * 0.014);
+        torso.scale.z = 1 + Math.sin(reloj * 2.6) * 0.019;
+      }
+      if (cabeza) cabeza.rotation.y = Math.sin(reloj * 0.62) * 0.045;
+      if (ante) ante.rotation.z = Math.sin(reloj * 0.77) * 0.045;
+      if (reposoUci.quieto) animarRostro(personaje.mallas, 0, 0);
+    }
     if (cabeza && postura) cabeza.rotation.x += MathUtils.clamp(postura, -0.2, 0.2);
     if (cabeza && negar) cabeza.rotation.y += Math.sin(tiempo * 6) * 0.15;
   });
