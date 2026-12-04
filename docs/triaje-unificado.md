@@ -8,7 +8,7 @@ En Inicio, selecciona **Nueva consulta**. Las siete páginas guían la llegada, 
 - La recarga conserva la captura y el borrador en la sesión de la pestaña. **Atrás** restaura la etapa y elimina los datos que dependen de una etapa posterior. Volver a la etapa de captura o repetirla solicita valores nuevos.
 - La IA recibe síntomas, edad, peso, talla y signos. La pantalla conserva el borrador ante errores del proveedor y permite reintentar. La clave y los modelos se configuran en el backend. `GET /api/estado-ia` devuelve su estado.
 - Resultado muestra urgencia, especialidad y recomendación. El paciente recibe la pulsera del color de urgencia. En Derivación se guarda la ficha y se ofrece el PDF. El historial permite editar el mismo registro o eliminarlo de acuerdo con su estado.
-- **ALTA** se agrega automáticamente a la cola de UCI. **MEDIA** permite una propuesta por el equipo. **Continuar en la UCI** para una urgencia alta asigna la primera cama libre con un perfil asistencial.
+- **ALTA** se agrega automáticamente a la cola de UCI. **MEDIA** permite una propuesta por el equipo. **Continuar en la UCI** para una urgencia alta asigna la primera cama libre con los roles Administrador, Médico o Enfermero.
 
 ## Componentes
 

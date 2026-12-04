@@ -47,6 +47,11 @@ export function generarMediciones({ edad, sexo }: Perfil, ahora = new Date()): C
   };
 }
 
+export function generarSignosDeAlta(): Signos {
+  const { pulso, temperatura, spo2 } = rangos.normal;
+  return { pulso: tomar(pulso), temperatura: tomar(temperatura) / 10, spo2: tomar(spo2) };
+}
+
 export function variarMedicion(base: Signos): Signos {
   function desplazar(valor: number, paso: number, min: number, max: number) {
     const delta = entre(0, 1) ? paso : -paso;

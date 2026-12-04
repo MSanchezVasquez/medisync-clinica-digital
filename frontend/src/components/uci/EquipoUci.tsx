@@ -81,6 +81,7 @@ export function MonitorUci({
   const { ingreso, lectura, senal, numero } = cama;
   const fija = ingreso?.mediciones[0];
   const activo = !pendiente && !!ingreso;
+  const alta = ingreso?.estado === 'EGRESADO' && fija?.detalle?.tipo === 'ALTA_SIMULADA';
   const fase = medicion?.fase;
   const resultado = medicion?.resultado;
   const vivo = lectura && (!fija || lectura.timestamp > fija.tomadaEn) ? lectura : null;
@@ -106,6 +107,7 @@ export function MonitorUci({
     const firma = [
       numero,
       activo,
+      alta,
       pendiente,
       ingreso?.id,
       ingreso?.triaje.nombreCompleto,
@@ -131,7 +133,7 @@ export function MonitorUci({
     ctx.fillText('CAMA ' + String(numero).padStart(2, '0'), 51, 65);
     ctx.textAlign = 'right';
     ctx.font = '600 29px system-ui';
-    ctx.fillStyle = activo && senal === 'ACTIVA' ? '#a1f0c4' : '#f9db99';
+    ctx.fillStyle = activo && (senal === 'ACTIVA' || alta) ? '#a1f0c4' : '#f9db99';
     ctx.fillText(
       pendiente
         ? 'Conectando sensores'
@@ -139,7 +141,9 @@ export function MonitorUci({
           ? 'En espera'
           : etapaMidiendo || fase === 'RESULTADO'
             ? faseTexto[fase!]
-            : avisos[senal],
+            : alta
+              ? 'Alta simulada'
+              : avisos[senal],
       971,
       63,
       665

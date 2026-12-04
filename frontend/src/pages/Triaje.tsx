@@ -29,7 +29,14 @@ import {
   type Registro,
 } from '../services/triajeEstado';
 import { descargarInformeTriaje } from '../utils/informeTriaje';
-import { ErrorUci, uci, perfilUci, permiteGestionarUci, type IngresoUci } from '../services/uciApi';
+import {
+  ErrorUci,
+  uci,
+  perfilUci,
+  permiteGestionarCamasUci,
+  permiteGestionarUci,
+  type IngresoUci,
+} from '../services/uciApi';
 
 const Estacion = lazy(() => import('../components/uci/EstacionTriaje3D'));
 
@@ -97,7 +104,9 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
     indice < etapas.indexOf('derivacion') &&
     !consulta.propuestaUci &&
     Boolean(dni || sintomas || resultado);
-  const gestionaUci = permiteGestionarUci(perfilUci().rol);
+  const { rol } = perfilUci();
+  const gestionaUci = permiteGestionarUci(rol);
+  const puedeIngresarUci = permiteGestionarCamasUci(rol);
   const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) => {
     if (nextLocation.pathname !== currentLocation.pathname) return sinGuardar;
     if (historyAction !== 'POP') return false;
@@ -293,7 +302,7 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
   function continuarEnUci() {
     if (!idGuardado) return;
     const ruta = rutaUciDesdeTriaje(idGuardado);
-    if (!gestionaUci || resultado?.urgencia !== 'ALTA') {
+    if (!puedeIngresarUci || resultado?.urgencia !== 'ALTA') {
       navigate(ruta);
       return;
     }
@@ -469,6 +478,7 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
         onNuevo={nuevo}
         onPdf={pdf}
         onUci={continuarEnUci}
+        puedeIngresarUci={puedeIngresarUci}
         onProponerUci={gestionaUci ? proponerUci : undefined}
         onRetirar={() => {
           if (idGuardado && window.confirm('¿Eliminar el registro de evaluación anterior?'))

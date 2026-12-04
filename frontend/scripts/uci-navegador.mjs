@@ -445,15 +445,21 @@ try {
   salidas.push({ salaLlena: lista.camas.length, propuesta: propuesta.id, ...fps });
   await matriz('06-sala-llena');
   await tab('Paciente').click();
-  await boton('Egresar de la UCI').click();
-  await boton('Confirmar egreso').click();
-  await titulo('Cama libre');
+  await boton('Liberar cama UCI').click();
+  await boton('Confirmar alta simulada').click();
+  await titulo('Alta simulada');
+  await page.getByText('Sin síntomas actuales en la simulación.', { exact: true }).waitFor();
+  await page.reload();
+  await titulo('Alta simulada');
   const egreso = await peticion('/uci/ingresos/' + pendiente.id, token);
   assert.equal(egreso.estado, 'EGRESADO');
   assert.equal(egreso.cama, null);
+  assert.equal(egreso.mediciones[0].detalle.tipo, 'ALTA_SIMULADA');
+  assert.deepEqual(egreso.mediciones[0].detalle.sintomasActuales, []);
+  assert.equal(egreso.triaje.sintomas, sintomas);
   salidas.push({
     fecha: hora(),
-    ruta: 'PATCH /uci/ingresos/:id/egresar',
+    ruta: 'PATCH /uci/ingresos/:id/liberar',
     ingresoId: egreso.id,
     estado: egreso.estado,
     cama: egreso.cama,
@@ -463,7 +469,7 @@ try {
   await page
     .locator('.uci-cola li')
     .filter({ hasText: 'Media QA UCI' })
-    .getByRole('button', { name: 'Ingresar a cama' })
+    .getByRole('button', { name: 'Confirmar ingreso' })
     .click();
   const reemplazo = (await peticion('/uci/sala', token)).camas[0].ingreso;
   assert.equal(reemplazo.id, propuesta.id);

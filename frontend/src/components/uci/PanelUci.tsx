@@ -53,6 +53,31 @@ export function PacienteUciPanel({ ingreso }: { ingreso: IngresoUci }) {
   );
 }
 
+export function AltaUciPanel({ ingreso, lectura }: { ingreso: IngresoUci; lectura: MedicionUci }) {
+  return (
+    <section className="uci-nota" aria-label="Resumen de alta">
+      <div className="uci-ficha-titulo">
+        <h2>Alta simulada</h2>
+        {lectura.detalle?.cama && (
+          <span className="uci-conteo">Cama {lectura.detalle.cama} liberada</span>
+        )}
+      </div>
+      <p>
+        {ingreso.triaje.nombreCompleto || 'Paciente'} · {formatoFecha(ingreso.egresadoEn)}
+      </p>
+      <h3>Signos al alta</h3>
+      <dl className="uci-signos">
+        {constantes.map(({ clave, nombre, unidad }) => (
+          <Dato key={clave} etiqueta={nombre}>
+            <strong>{cifra(lectura[clave])}</strong> <small>{unidad}</small>
+          </Dato>
+        ))}
+      </dl>
+      <p>Sin síntomas actuales en la simulación.</p>
+    </section>
+  );
+}
+
 export function SintomasUci({ ingreso }: { ingreso: IngresoUci }) {
   const { sintomas, fecha } = ingreso.triaje;
   const chips = [
@@ -227,17 +252,19 @@ export function SignosUciPanel({
 export function ColaUci({
   sala,
   destacado,
-  puedeGestionar,
+  puedeConfirmarIngreso,
   ocupado,
   seleccionar,
 }: {
   sala: SalaUci;
   destacado: string | null;
-  puedeGestionar: boolean;
+  puedeConfirmarIngreso: boolean;
   ocupado: boolean;
   seleccionar: (i: IngresoUci) => void;
 }) {
-  const llena = sala.camas.every((cama) => cama.ingreso);
+  const libres = sala.camas.filter((cama) => !cama.ingreso).length;
+  const llena = libres === 0;
+  const hayPendientes = sala.cola.length > 0;
   return (
     <>
       <div className="uci-ficha-titulo">
@@ -246,10 +273,16 @@ export function ColaUci({
       </div>
       {llena && (
         <p className="uci-aviso" role="status">
-          Sala llena · {sala.cola.length ? 'Esperando cama' : 'Sin camas disponibles'}
+          Sala llena · {hayPendientes ? 'Esperando cama' : 'Sin camas disponibles'}
         </p>
       )}
-      {!sala.cola.length && <p className="uci-secundario">No hay ingresos pendientes.</p>}
+      {!llena && hayPendientes && (
+        <p className="uci-secundario" role="status">
+          {libres} {libres === 1 ? 'cama libre' : 'camas libres'} · Pendiente de confirmación de
+          ingreso
+        </p>
+      )}
+      {!hayPendientes && <p className="uci-secundario">No hay ingresos pendientes.</p>}
       <ul className="uci-cola">
         {sala.cola.map((ingreso) => (
           <li key={ingreso.id} data-destacado={ingreso.triajeId === destacado}>
@@ -266,14 +299,14 @@ export function ColaUci({
             {llena ? (
               <span className="uci-espera">Esperando cama</span>
             ) : (
-              puedeGestionar && (
+              puedeConfirmarIngreso && (
                 <button
                   className="uci-boton uci-primario"
                   type="button"
                   disabled={ocupado}
                   onClick={() => seleccionar(ingreso)}
                 >
-                  Ingresar a cama
+                  Confirmar ingreso
                 </button>
               )
             )}

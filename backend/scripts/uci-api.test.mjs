@@ -62,7 +62,7 @@ test(
     const medico = (await request("/auth/login", "POST", cuenta)).datos.token;
     assert.ok(medico);
     const instante = new Date(Date.now() - 30000).toISOString();
-    const crear = async (dni) => {
+    const crear = async (dni, urgencia = "MEDIA") => {
       const guardado = await request(
         "/triajes",
         "POST",
@@ -73,16 +73,16 @@ test(
           peso: 70,
           altura: 170,
           sintomas: "Control de integración.",
-          urgencia: "MEDIA",
+          urgencia,
           especialidad: "Control QA",
           recomendacion: "Caso de prueba.",
           mediciones: {
             peso: 70,
             altura: 170,
             monitor: {
-              frecuenciaCardiaca: 76,
-              temperatura: 37,
-              spo2: 98,
+              frecuenciaCardiaca: urgencia === "ALTA" ? 118 : 76,
+              temperatura: urgencia === "ALTA" ? 38.6 : 37,
+              spo2: urgencia === "ALTA" ? 91 : 98,
               timestamp: instante,
               fuentes: {
                 frecuenciaCardiaca: "sensor",
@@ -115,7 +115,10 @@ test(
     const otro = await proponer(await crear("90084002"));
     const aceptar = (id, cama, token = medico) =>
       request("/uci/ingresos/" + id + "/aceptar", "PATCH", { cama }, token);
-    assert.equal((await aceptar(uno.id, 1, adminToken)).status, 403);
+    assert.equal(
+      (await request("/uci/ingresos/" + uno.id + "/aceptar", "PATCH")).status,
+      401,
+    );
     const carrera = await Promise.all([
       aceptar(uno.id, 1),
       aceptar(otro.id, 1),
@@ -273,5 +276,98 @@ test(
     for (const id of [origen.id, otro.triajeId, duplicado.triajeId]) {
       await request("/triajes/" + id, "DELETE", undefined, medico);
     }
+
+    const alta = await crear("90084003", "ALTA");
+    const sala = await request("/uci/sala", "GET", undefined, adminToken);
+    const pendiente = sala.datos.cola.find((i) => i.triajeId === alta.id);
+    const rutaIngreso = "/uci/ingresos/" + pendiente.id;
+    const confirmado = await request(
+      rutaIngreso + "/aceptar",
+      "PATCH",
+      undefined,
+      adminToken,
+    );
+    assert.equal(confirmado.status, 200);
+    assert.equal(confirmado.datos.estado, "EN_CAMA");
+    assert.equal(confirmado.datos.cama, 1);
+    assert.equal(confirmado.datos.aceptadoPorId, login.datos.usuario.id);
+    const desdeTriaje = await request(
+      "/uci/ingresos/desde-triaje/" + alta.id,
+      "PATCH",
+      undefined,
+      adminToken,
+    );
+    assert.equal(desdeTriaje.status, 200);
+    assert.equal(desdeTriaje.datos.id, confirmado.datos.id);
+    assert.equal(
+      (await request(rutaIngreso + "/egresar", "PATCH", undefined, adminToken))
+        .status,
+      403,
+    );
+    assert.equal(
+      (
+        await request(
+          rutaIngreso + "/mediciones/solicitar",
+          "POST",
+          {},
+          adminToken,
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (await request(rutaIngreso + "/liberar", "PATCH")).status,
+      401,
+    );
+    assert.equal(
+      (await request(rutaIngreso + "/mediciones/solicitar", "POST", {}, medico))
+        .status,
+      200,
+    );
+    const altaSimulada = await request(
+      rutaIngreso + "/liberar",
+      "PATCH",
+      undefined,
+      adminToken,
+    );
+    assert.equal(altaSimulada.status, 200);
+    assert.equal(altaSimulada.datos.estado, "EGRESADO");
+    assert.equal(altaSimulada.datos.cama, null);
+    assert.equal(altaSimulada.datos.solicitudId, null);
+    assert.equal(altaSimulada.datos.triaje.sintomas, alta.sintomas);
+    const [lecturaAlta, lecturaInicial] = altaSimulada.datos.mediciones;
+    assert.equal(lecturaInicial.pulso, 118);
+    assert.equal(lecturaInicial.temperatura, 38.6);
+    assert.equal(lecturaInicial.spo2, 91);
+    assert.ok(lecturaAlta.pulso >= 60 && lecturaAlta.pulso <= 100);
+    assert.ok(
+      lecturaAlta.temperatura >= 36.1 && lecturaAlta.temperatura <= 37.4,
+    );
+    assert.ok(lecturaAlta.spo2 >= 95 && lecturaAlta.spo2 <= 100);
+    assert.equal(lecturaAlta.tomadaEn, altaSimulada.datos.egresadoEn);
+    assert.equal(lecturaAlta.tomadaPor.id, login.datos.usuario.id);
+    assert.deepEqual(lecturaAlta.detalle, {
+      tipo: "ALTA_SIMULADA",
+      sintomasActuales: [],
+      cama: 1,
+    });
+    const repeticion = await request(
+      rutaIngreso + "/liberar",
+      "PATCH",
+      undefined,
+      adminToken,
+    );
+    assert.deepEqual(
+      repeticion.datos.mediciones,
+      altaSimulada.datos.mediciones,
+    );
+    const salaLiberada = await request(
+      "/uci/sala",
+      "GET",
+      undefined,
+      adminToken,
+    );
+    assert.equal(salaLiberada.datos.camas[0].ingreso, null);
+    await request("/triajes/" + alta.id, "DELETE", undefined, medico);
   },
 );

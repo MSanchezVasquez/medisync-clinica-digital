@@ -97,13 +97,22 @@ type Props = {
   onDerivar: () => void;
   onNuevo: () => void;
   onUci: () => void;
+  puedeIngresarUci: boolean;
   onProponerUci?: () => void;
   onPdf: () => void;
   onRetirar: () => void;
   onAtras?: () => void;
   onRepetir?: () => void;
 };
-export function HojaTriaje({ consulta, dispatch, ocupado, voz, avisoVoz, ...acciones }: Props) {
+export function HojaTriaje({
+  consulta,
+  dispatch,
+  ocupado,
+  voz,
+  avisoVoz,
+  puedeIngresarUci,
+  ...acciones
+}: Props) {
   const { etapa, paciente, resultado, turno, lecturas, errorEvaluacion } = consulta;
   const [hoja, setHoja] = useState(false);
   const urgencia = resultado?.urgencia;
@@ -375,7 +384,7 @@ export function HojaTriaje({ consulta, dispatch, ocupado, voz, avisoVoz, ...acci
       etapa === 'fin' &&
       (urgencia === 'ALTA' ? (
         <Boton onClick={acciones.onUci} disabled={ocupado}>
-          Continuar en la UCI
+          {puedeIngresarUci ? 'Continuar en la UCI' : 'Ver cola de UCI'}
         </Boton>
       ) : (
         <Boton onClick={acciones.onNuevo}>Nueva consulta</Boton>

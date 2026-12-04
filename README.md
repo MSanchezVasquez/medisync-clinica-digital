@@ -109,7 +109,7 @@ streamlit run streamlit/app.py
 
 En Inicio, abre **Nueva consulta**. Identifica a la persona por DNI y completa su edad. El backend genera una captura automática de peso, talla y signos para la consulta. Los valores se revelan durante la antropometría y la entrevista. La evaluación usa los síntomas confirmados y la captura completa del prototipo.
 
-Los triajes de urgencia alta llegan a la cola de UCI. Los de urgencia media requieren una propuesta del personal. **Continuar en la UCI** e **Ingresar a cama** asignan la primera cama libre. El comando `pnpm --dir frontend run preview:local` compila y sirve la interfaz en el puerto 5192. Consulta la configuración de los equipos en la [guía de UCI](docs/ta5-uci-virtual.md).
+Los triajes de urgencia alta llegan a la cola de UCI. Los de urgencia media requieren una propuesta del personal. **Continuar en la UCI** y **Confirmar ingreso** asignan la primera cama libre. El comando `pnpm --dir frontend run preview:local` compila y sirve la interfaz en el puerto 5192. Consulta la configuración de los equipos en la [guía de UCI](docs/ta5-uci-virtual.md).
 
 ## 🧪 Pruebas de Automatización e Integración
 
@@ -120,7 +120,7 @@ Los triajes de urgencia alta llegan a la cola de UCI. Los de urgencia media requ
 ---
 ## Configuración de Gemini
 
-Copia backend/.env.example a backend/.env y configura GEMINI_API_KEY en el archivo local. GEMINI_MODEL permite elegir el modelo disponible para tu proyecto y AI_TIMEOUT_MS controla el tiempo máximo de espera. Las variables del proceso tienen prioridad sobre el archivo local.
+Copia backend/.env.example a backend/.env y configura GEMINI_API_KEY en el archivo local. GEMINI_MODEL elige el modelo principal. GEMINI_FALLBACK_MODEL permite indicar otro modelo disponible en tu proyecto para el único reintento ante un fallo temporal. Con un modelo alternativo, el primer intento dispone de la mitad del plazo total. AI_TIMEOUT_MS controla ese plazo, con un valor predeterminado de 65 segundos. Las variables del proceso tienen prioridad sobre el archivo local.
 
 GET /api/estado-ia comprueba el modelo en Gemini y responde con su estado y el motivo del fallo. La evaluación solicita JSON estructurado y registra códigos del proveedor sin guardar la clave ni imprimir la respuesta original. La clave local se mantiene fuera de Git.
 

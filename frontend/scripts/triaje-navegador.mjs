@@ -268,7 +268,7 @@ async function regresiones() {
     const informe = pag.waitForEvent('download');
     await boton(pag, 'Descargar informe').click();
     assert.match((await informe).suggestedFilename(), /\.pdf$/i);
-    await boton(pag, 'Continuar en la UCI').click();
+    await boton(pag, 'Ver cola de UCI').click();
     await pag.waitForURL('**/uci-virtual?triaje=' + guardada.idGuardado);
     await pag.getByRole('heading', { name: 'Cola de ingreso', exact: true }).waitFor();
     await pag
@@ -281,7 +281,7 @@ async function regresiones() {
       .getByText('Paciente de control QA')
       .waitFor();
     assert.equal(await boton(pag, 'Cortar señal').count(), 0);
-    assert.equal(await boton(pag, 'Ingresar a cama').count(), 0);
+    assert.equal(await boton(pag, 'Confirmar ingreso').count(), 0);
     await pag.getByRole('link', { name: '← Volver al triaje' }).click();
     await etapa(pag, 'Derivación');
     await boton(pag, 'Atrás').click();

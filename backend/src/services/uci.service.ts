@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Prisma, type IngresoUci, type Triaje } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { estadoTelemetria, guardarMuestra, limpiarMuestras, type SignosUci } from './telemetriaUci.service.js';
-import { generarMediciones, variarMedicion } from './mediciones.service.js';
+import { generarMediciones, generarSignosDeAlta, variarMedicion } from './mediciones.service.js';
 
 export const capacidadUci = /^[1-4]$/.test(process.env.UCI_CAMAS ?? '') ? Number(process.env.UCI_CAMAS) : 4;
 export const camasUci = Array.from({ length: capacidadUci }, (_, i) => i + 1);
@@ -29,6 +29,7 @@ const personal = { select: { id: true, nombre: true } } as const;
 export const incluirIngreso = { triaje: { select: seleccionTriajeUci }, aceptadoPor: personal } as const;
 export const incluirMediciones = { tomadaPor: personal } as const;
 const datosLectura = { include: incluirMediciones, orderBy: [{ tomadaEn: 'desc' }, { id: 'desc' }] } as const;
+const incluirDetalle = { ...incluirIngreso, mediciones: { ...datosLectura, orderBy: [...datosLectura.orderBy] } };
 
 export async function bloquearTriaje(tx: Prisma.TransactionClient, id: string) {
   await tx.$queryRaw(Prisma.sql`SELECT id FROM "Triaje" WHERE id = ${id} FOR UPDATE`);
@@ -120,13 +121,34 @@ export async function aceptarDesdeTriaje(triajeId: string, usuario: string) {
   return detalleIngreso(ingreso.id);
 }
 
-export async function egresarIngreso(id: string) {
+export async function egresarIngreso(id: string, altaSimuladaPor?: string) {
   const egresado = await prisma.$transaction(async (tx) => {
     const ingreso = await ingresoBloqueado(tx, id);
-    if (ingreso.estado === 'EGRESADO') return ingreso;
+    if (ingreso.estado === 'EGRESADO') {
+      const registrado = await tx.ingresoUci.findUniqueOrThrow({ where: { id }, include: incluirDetalle });
+      if (altaSimuladaPor && !registrado.mediciones.some(({ detalle }) =>
+        detalle && typeof detalle === 'object' && 'tipo' in detalle && detalle.tipo === 'ALTA_SIMULADA'
+      )) {
+        throw new ErrorUci(409, 'El ingreso ya fue cerrado.');
+      }
+      return registrado;
+    }
     if (ingreso.estado !== 'EN_CAMA') throw new ErrorUci(409, 'Solo se puede egresar un paciente con cama asignada.');
-    return tx.ingresoUci.update({ where: { id }, data: { estado: 'EGRESADO', cama: null, egresadoEn: new Date(),
-      solicitudId: null, solicitadaEn: null, solicitadaPorId: null } });
+    const fecha = new Date();
+    return tx.ingresoUci.update({
+      where: { id },
+      include: incluirDetalle,
+      data: {
+        estado: 'EGRESADO', cama: null, egresadoEn: fecha, ...cancelarSolicitud,
+        ...(altaSimuladaPor && {
+          mediciones: { create: {
+            ...generarSignosDeAlta(), tomadaEn: fecha, origen: 'AUTOMATICA',
+            tomadaPorId: altaSimuladaPor,
+            detalle: { tipo: 'ALTA_SIMULADA', sintomasActuales: [], cama: ingreso.cama },
+          } },
+        }),
+      },
+    });
   });
   limpiarMuestras(id);
   return egresado;
@@ -154,7 +176,7 @@ export async function obtenerSala() {
 export async function detalleIngreso(id: string) {
   await completarMediciones(id);
   const ingreso = await prisma.ingresoUci.findUnique({
-    where: { id }, include: { ...incluirIngreso, mediciones: { ...datosLectura, orderBy: [...datosLectura.orderBy] } },
+    where: { id }, include: incluirDetalle,
   });
   if (!ingreso) throw new ErrorUci(404, 'El ingreso no existe.');
   return ingreso;

@@ -107,6 +107,9 @@
   border-bottom: 1px solid var(--uci-borde);
   padding-inline: 0.35rem;
 }
+.uci-tabs[data-alta='true'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .uci-tabs button {
   cursor: pointer;
   font-size: clamp(0.68rem, 1.3vw, 0.81rem);

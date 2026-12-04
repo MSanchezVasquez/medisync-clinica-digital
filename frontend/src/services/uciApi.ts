@@ -8,6 +8,7 @@ export type MedicionUci = SignosUci & {
   inicial: boolean;
   solicitudId?: string | null;
   tomadaPor?: { id: string; nombre: string } | null;
+  detalle?: { tipo?: 'ALTA_SIMULADA'; sintomasActuales?: string[]; cama?: number | null } | null;
 };
 export type PacienteUci = {
   id: string;
@@ -31,6 +32,7 @@ export type IngresoUci = {
   cama: number | null;
   creadoEn: string;
   ingresadoEn: string | null;
+  egresadoEn?: string | null;
   solicitudId: string | null;
   solicitadaEn: string | null;
   solicitadaPorId: string | null;
@@ -78,6 +80,9 @@ export function perfilUci(): { id?: string; rol?: string } {
 }
 export function permiteGestionarUci(rol?: string) {
   return rol === 'MEDICO' || rol === 'ENFERMERO';
+}
+export function permiteGestionarCamasUci(rol?: string) {
+  return rol === 'ADMIN' || permiteGestionarUci(rol);
 }
 export function mensajeUci(error: unknown) {
   return error instanceof Error ? error.message : 'No se pudo completar la operación.';

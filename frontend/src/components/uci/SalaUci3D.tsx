@@ -64,7 +64,8 @@ function PlazaClinica({
         : ocupante;
   const respaldo = paciente && !lateral ? Math.PI / 6 : 0;
   const conectando = !!entrando && t < tiemposTraslado.conexion;
-  const lectura = paciente ? cama.lectura : null;
+  const alta = paciente?.estado === 'EGRESADO';
+  const lectura = paciente && !alta && paciente.id === cama.ingreso?.id ? cama.lectura : null;
 
   return (
     <group
@@ -81,7 +82,12 @@ function PlazaClinica({
       <BarandasUci baja={lateral} />
       <InstrumentalUci />
       <MonitorUci
-        cama={{ ...cama, ingreso: paciente, lectura, senal: paciente ? cama.senal : 'EN_ESPERA' }}
+        cama={{
+          ...cama,
+          ingreso: paciente,
+          lectura,
+          senal: paciente && !alta ? cama.senal : 'EN_ESPERA',
+        }}
         medicion={medicion}
         suave={suave}
         pendiente={conectando}
