@@ -29,6 +29,7 @@ import {
   type Registro,
 } from '../services/triajeEstado';
 import { descargarInformeTriaje } from '../utils/informeTriaje';
+import { ErrorUci, uci, perfilUci, permiteGestionarUci, type IngresoUci } from '../services/uciApi';
 
 const Estacion = lazy(() => import('../components/uci/EstacionTriaje3D'));
 
@@ -92,7 +93,11 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
   } = consulta;
   const pagina = paginaDe(etapa);
   const indice = etapas.indexOf(pagina);
-  const sinGuardar = indice < etapas.indexOf('derivacion') && Boolean(dni || sintomas || resultado);
+  const sinGuardar =
+    indice < etapas.indexOf('derivacion') &&
+    !consulta.propuestaUci &&
+    Boolean(dni || sintomas || resultado);
+  const gestionaUci = permiteGestionarUci(perfilUci().rol);
   const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) => {
     if (nextLocation.pathname !== currentLocation.pathname) return sinGuardar;
     if (historyAction !== 'POP') return false;
@@ -151,6 +156,7 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
       medir,
       fijada,
       idGuardado,
+      consulta.propuestaUci,
       errorDni,
       errorEvaluacion,
       consulta.capturaId,
@@ -261,6 +267,53 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
       async (signal) => {
         const id = await persistirResultado(consulta, resultado, signal);
         if (!signal.aborted) dispatch({ tipo: 'derivar', id });
+      },
+      (error) => dispatch({ tipo: 'errorEvaluacion', mensaje: mensaje(error) })
+    );
+  }
+
+  function proponerUci() {
+    if (resultado?.urgencia !== 'MEDIA' || !gestionaUci) return;
+    void operacion(
+      async (signal) => {
+        const id =
+          etapa === 'resultado'
+            ? await persistirResultado(consulta, resultado, signal)
+            : idGuardado;
+        if (!id || signal.aborted) return;
+        dispatch({ tipo: 'guardado', id });
+        await uci('/ingresos', { method: 'POST', signal, body: JSON.stringify({ triajeId: id }) });
+        if (!signal.aborted) dispatch({ tipo: 'guardado', id, propuesta: true });
+      },
+      (error) => dispatch({ tipo: 'errorEvaluacion', mensaje: mensaje(error) })
+    );
+  }
+
+  function continuarEnUci() {
+    if (!idGuardado) return;
+    const ruta = rutaUciDesdeTriaje(idGuardado);
+    if (!gestionaUci || resultado?.urgencia !== 'ALTA') {
+      navigate(ruta);
+      return;
+    }
+    void operacion(
+      async (signal) => {
+        try {
+          const ingreso = await uci<IngresoUci>(
+            '/ingresos/desde-triaje/' + encodeURIComponent(idGuardado),
+            { method: 'PATCH', signal }
+          );
+          if (!signal.aborted && ingreso.cama !== null)
+            navigate(ruta, {
+              state: { trasladoUci: { ingresoId: ingreso.id, cama: ingreso.cama } },
+            });
+        } catch (error) {
+          if (error instanceof ErrorUci && error.status === 409) {
+            navigate(ruta);
+            return;
+          }
+          throw error;
+        }
       },
       (error) => dispatch({ tipo: 'errorEvaluacion', mensaje: mensaje(error) })
     );
@@ -414,9 +467,8 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
         onDerivar={derivar}
         onNuevo={nuevo}
         onPdf={pdf}
-        onUci={() => {
-          if (idGuardado) navigate(rutaUciDesdeTriaje(idGuardado));
-        }}
+        onUci={continuarEnUci}
+        onProponerUci={gestionaUci ? proponerUci : undefined}
         onRetirar={() => {
           if (idGuardado && window.confirm('¿Eliminar el registro de evaluación anterior?'))
             void operacion(

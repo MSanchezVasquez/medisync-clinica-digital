@@ -419,3 +419,18 @@
   position: absolute;
   inset: 0;
 }
+
+.uci-camas button {
+  min-width: 4.2rem;
+  max-width: min(27%, 8.6rem);
+}
+.uci-camas button small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.uci-vacia p {
+  max-width: 31ch;
+  color: var(--uci-atenuado);
+  font-size: 0.85rem;
+}

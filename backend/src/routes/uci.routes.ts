@@ -2,7 +2,7 @@
 import { Router, type Request, type Response, type Router as ExpressRouter } from 'express';
 import { verificarSesionUci } from '../middlewares/auth.middleware.js';
 import { prisma } from '../lib/prisma.js';
-import { aceptarDesdeTriaje, aceptarIngreso, anularMedicion, registrarMedicionManual, solicitarMedicion, detalleIngreso, egresarIngreso, ErrorUci, obtenerSala, proponerIngreso, salaDispositivo } from '../services/uci.service.js';
+import { aceptarDesdeTriaje, aceptarIngreso, anularMedicion, solicitarMedicion, detalleIngreso, egresarIngreso, ErrorUci, obtenerSala, proponerIngreso, salaDispositivo } from '../services/uci.service.js';
 
 import { credencialUci } from '../services/telemetriaUci.service.js';
 
@@ -54,8 +54,6 @@ router.patch('/ingresos/:id/egresar', responder((req) => egresarIngreso(String(r
 
 router.post('/ingresos/:id/mediciones/solicitar', responder((req, usuario) =>
   solicitarMedicion(String(req.params.id), usuario, req.body?.solicitudId), true));
-router.post('/ingresos/:id/mediciones', responder((req, usuario) =>
-  registrarMedicionManual(String(req.params.id), usuario, req.body), true, 201));
 router.delete('/ingresos/:id/mediciones/solicitud', responder((req, usuario) =>
   anularMedicion(String(req.params.id), usuario, req.query.id), true));
 

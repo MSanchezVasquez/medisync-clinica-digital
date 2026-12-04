@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { esperaManual, faseEn, tiemposUci, type FaseUci } from '../services/remedicionUci';
-import { uci, type IngresoUci, type MedicionUci, type SignosUci } from '../services/uciApi';
+import { faseEn, tiemposUci, type FaseUci } from '../services/remedicionUci';
+import { uci, type IngresoUci, type MedicionUci } from '../services/uciApi';
 
 type Peticion = { solicitudId: string; solicitadaEn: string; solicitadaPorId: string | null };
 type Sesion = Peticion & {
@@ -98,6 +98,13 @@ export function useRemedicionUci(
 
   const animando = fase !== 'LISTO' || !!activaId;
   useEffect(() => {
+    if (!activaId || cancelada !== undefined || resultado || !desde) return;
+    const espera = Math.max(0, desde + tiemposUci.oxigenoPulso - Date.now() + 120);
+    const timer = window.setTimeout(revisar, espera);
+    return () => window.clearTimeout(timer);
+  }, [activaId, desde, cancelada, resultado, revisar]);
+
+  useEffect(() => {
     if (!sesionId || !animando) return;
     const timer = window.setInterval(() => setAhora(Date.now()), 140);
     return () => window.clearInterval(timer);
@@ -149,25 +156,6 @@ export function useRemedicionUci(
     }
   }
 
-  async function guardar(signos: SignosUci) {
-    if (!sesion || pendiente) return;
-    setPendiente(true);
-    setAviso('');
-    try {
-      const medicion = await uci<MedicionUci>('/ingresos/' + sesion.ingresoId + '/mediciones', {
-        method: 'POST',
-        body: JSON.stringify({ ...signos, solicitudId: sesion.solicitudId }),
-      });
-      setSesion({ ...sesion, resultado: medicion });
-      revisar();
-    } catch (error) {
-      setAviso(manejarError(error));
-      revisar();
-    } finally {
-      setPendiente(false);
-    }
-  }
-
   return {
     fase,
     regresoDesde,
@@ -178,10 +166,8 @@ export function useRemedicionUci(
     aviso,
     solicitar,
     cancelar,
-    guardar,
     limpiarAviso: () => setAviso(''),
     propio: !!sesion && sesion.solicitadaPorId === usuario,
-    manual: fase === 'MIDIENDO' && transcurrido >= esperaManual && !resultado,
     cancelable: fase !== 'LISTO' && fase !== 'REGRESANDO' && !resultado,
   };
 }

@@ -36,7 +36,7 @@ export function useSalaUci() {
       } catch (error) {
         if (!aborto.signal.aborted) setAvisoRed(manejarError(error));
       } finally {
-        if (!aborto.signal.aborted) siguiente = window.setTimeout(consultar, 1250);
+        if (!aborto.signal.aborted) siguiente = window.setTimeout(consultar, 5000);
       }
     }
     void consultar();

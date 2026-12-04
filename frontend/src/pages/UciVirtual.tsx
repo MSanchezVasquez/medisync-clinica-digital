@@ -3,7 +3,7 @@ import { faseTexto } from '../services/remedicionUci';
 import { useRemedicionUci } from '../hooks/useRemedicionUci';
 import { MedicionUciPanel } from '../components/uci/MedicionUciPanel';
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { CamaraUci } from '../components/uci/CamaraUci';
 import type {
   MedicionEscenaUci,
@@ -21,11 +21,29 @@ import { perfilUci, permiteGestionarUci, uci, type IngresoUci } from '../service
 import '../uci.css';
 
 export default function UciVirtual() {
+  const location = useLocation();
+  const navegar = useNavigate();
+  const [llegada] = useState(() => {
+    const dato = (location.state as { trasladoUci?: { ingresoId: string; cama: number } } | null)
+      ?.trasladoUci;
+    return dato ? { ...dato, inicio: iniciarRelojUci() } : undefined;
+  });
+  useEffect(() => {
+    if (location.state?.trasladoUci) {
+      void navegar(location.pathname + location.search, { replace: true, state: null });
+    }
+  }, [location.pathname, location.search, location.state, navegar]);
   const [params, setParams] = useSearchParams();
   const triaje = params.get('triaje');
   const { sala, avisoRed, revisar, manejarError } = useSalaUci();
   const reducido = useMovimientoReducido();
-  const [traslado, setTraslado] = useState<TrasladoUci>();
+  const [trasladoLocal, setTraslado] = useState<TrasladoUci>();
+  const ingresoLlegada = sala?.camas.find((c) => c.ingreso?.id === llegada?.ingresoId)?.ingreso;
+  const traslado: TrasladoUci | undefined =
+    trasladoLocal ??
+    (llegada && ingresoLlegada
+      ? { ingreso: ingresoLlegada, cama: llegada.cama, tipo: 'ingreso', inicio: llegada.inicio }
+      : undefined);
   const [camara, setCamara] = useState<VistaEscenaUci>();
   const [regreso, setRegreso] = useState<{ cama: number; inicio: number; avance: number }>();
   const tiempoRegreso = useRelojUci(regreso?.inicio, tiemposUci.regreso);
@@ -33,8 +51,6 @@ export default function UciVirtual() {
   const enTraslado = !reducido && tiempoTraslado < tiemposTraslado.fin;
   const [numero, setNumero] = useState(1);
   const [vista, setVista] = useState<PestanaUci>();
-  const [ingresar, setIngresar] = useState<IngresoUci>();
-  const [camaPropuesta, setCamaPropuesta] = useState<number>();
   const [confirmarEgreso, setConfirmarEgreso] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState('');
@@ -43,8 +59,6 @@ export default function UciVirtual() {
   const cama = vinculada ?? sala?.camas.find((c) => c.numero === numero) ?? sala?.camas[0];
   const ingreso = cama?.ingreso ?? null;
   const pestana = vista ?? (triaje && !vinculada ? 'Cola de ingreso' : 'Paciente');
-  const libres = sala?.camas.filter((c) => !c.ingreso) ?? [];
-  const destino = libres.find((c) => c.numero === camaPropuesta)?.numero ?? libres[0]?.numero;
   const { historial, errorLecturas } = useHistorialUci(ingreso);
   const perfil = perfilUci();
   const puedeGestionar = permiteGestionarUci(perfil.rol);
@@ -68,7 +82,7 @@ export default function UciVirtual() {
     : cama
       ? { ...medicion, cama: cama.numero }
       : undefined;
-  const vistaEscena = camara ?? (vinculada ? 'cama' : 'general');
+  const vistaEscena = camara ?? (vinculada && !enTraslado ? 'cama' : 'general');
   const tramo = !enTraslado
     ? ''
     : traslado?.tipo === 'egreso'
@@ -107,20 +121,20 @@ export default function UciVirtual() {
     setCamara('cama');
     setVista('Paciente');
     medicion.limpiarAviso();
-    setIngresar(undefined);
     setConfirmarEgreso(false);
     setAviso('');
   }
 
-  async function aceptar() {
-    if (!ingresar || !destino || ocupado) return;
+  async function aceptar(ingresar: IngresoUci) {
+    if (ocupado || enTraslado) return;
     setOcupado(true);
     setAviso('');
     try {
       const aceptado = await uci<IngresoUci>('/ingresos/' + ingresar.id + '/aceptar', {
         method: 'PATCH',
-        body: JSON.stringify({ cama: destino }),
       });
+      const destino = aceptado.cama;
+      if (destino === null) return;
       elegir(destino);
       if (!reducido) {
         setTraslado({
@@ -214,7 +228,7 @@ export default function UciVirtual() {
                 <strong>Cama {c.numero}</strong>
                 <small>
                   {c.ingreso
-                    ? 'Ocupada'
+                    ? c.ingreso.triaje.nombreCompleto || 'Paciente'
                     : enTraslado && traslado?.cama === c.numero && traslado.tipo === 'egreso'
                       ? 'Egreso'
                       : 'Libre'}
@@ -248,7 +262,6 @@ export default function UciVirtual() {
                   if (siguiente < 0) return;
                   e.preventDefault();
                   setVista(pestanasUci[siguiente]);
-                  setIngresar(undefined);
                   setConfirmarEgreso(false);
                   document.getElementById('uci-tab-' + siguiente)?.focus();
                 }}
@@ -256,11 +269,10 @@ export default function UciVirtual() {
                 aria-controls="uci-tab-panel"
                 onClick={() => {
                   setVista(p);
-                  setIngresar(undefined);
                   setConfirmarEgreso(false);
                 }}
               >
-                {p}
+                {p === 'Cola de ingreso' ? 'Cola' : p}
                 {p === 'Cola de ingreso' && sala?.cola.length ? ' (' + sala.cola.length + ')' : ''}
               </button>
             ))}
@@ -288,11 +300,8 @@ export default function UciVirtual() {
                   sala={sala}
                   destacado={triaje}
                   puedeGestionar={puedeGestionar}
-                  seleccionar={(i) => {
-                    setIngresar(i);
-                    setCamaPropuesta(libres[0]?.numero);
-                    setAviso('');
-                  }}
+                  ocupado={ocupado || enTraslado}
+                  seleccionar={(i) => void aceptar(i)}
                 />
               </>
             )}
@@ -300,6 +309,14 @@ export default function UciVirtual() {
               <div className="uci-vacia">
                 <span>CAMA {cama.numero}</span>
                 <h2>Cama libre</h2>
+                {sala && !sala.cola.length && sala.camas.every((c) => !c.ingreso) && (
+                  <>
+                    <p>Aún no hay pacientes en la UCI. Los triajes de urgencia ALTA llegan aquí.</p>
+                    <Link to="/triaje" className="uci-enlace">
+                      Ir a triaje
+                    </Link>
+                  </>
+                )}
                 <button
                   className="uci-boton"
                   type="button"
@@ -312,57 +329,26 @@ export default function UciVirtual() {
             {pestana === 'Paciente' && ingreso && <PacienteUciPanel ingreso={ingreso} />}
             {pestana === 'Síntomas' && ingreso && <SintomasUci ingreso={ingreso} />}
             {pestana === 'Signos vitales' && cama && ingreso && (
-              <SignosUciPanel cama={cama} historial={historial} errorLecturas={errorLecturas} />
+              <SignosUciPanel
+                cama={cama}
+                historial={historial}
+                errorLecturas={errorLecturas}
+                resultado={
+                  medicion.fase === 'RESULTADO' || medicion.fase === 'REGRESANDO'
+                    ? medicion.resultado
+                    : undefined
+                }
+              />
             )}
           </div>
           <footer className="uci-acciones">
             {(aviso || medicion.aviso) && <p role="status">{aviso || medicion.aviso}</p>}
-            {ingresar && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void aceptar();
-                }}
-              >
-                <label>
-                  Asignar cama a {ingresar.triaje.nombreCompleto || 'paciente'}
-                  <select
-                    disabled={ocupado || !libres.length}
-                    value={destino ?? ''}
-                    onChange={(e) => setCamaPropuesta(Number(e.target.value))}
-                  >
-                    {!libres.length && <option value="">Esperando cama</option>}
-                    {libres.map((c) => (
-                      <option key={c.numero} value={c.numero}>
-                        Cama {c.numero}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <div className="uci-fila">
-                  <button
-                    className="uci-boton"
-                    disabled={ocupado}
-                    type="button"
-                    onClick={() => setIngresar(undefined)}
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    className="uci-boton uci-primario"
-                    type="submit"
-                    disabled={ocupado || !destino}
-                  >
-                    Confirmar ingreso
-                  </button>
-                </div>
-              </form>
-            )}
             {pestana !== 'Cola de ingreso' && ingreso && puedeGestionar && !confirmarEgreso && (
               <MedicionUciPanel
                 key={ingreso.id + ':' + (medicion.fase === 'LISTO')}
                 medicion={medicion}
                 ocupada={ocupado || enTraslado}
+                suave={reducido}
               />
             )}
             {pestana !== 'Cola de ingreso' && !puedeGestionar && medicion.fase !== 'LISTO' && (

@@ -1,15 +1,8 @@
 export type FaseUci =
-  | 'LISTO'
-  | 'SOLICITADA'
-  | 'ENFERMERA_EN_CAMINO'
-  | 'COLOCANDO_SENSORES'
-  | 'MIDIENDO'
-  | 'RESULTADO'
-  | 'REGRESANDO';
+  'LISTO' | 'ENFERMERA_EN_CAMINO' | 'COLOCANDO_SENSORES' | 'MIDIENDO' | 'RESULTADO' | 'REGRESANDO';
 
-export const esperaManual = 15_000;
 export const tiemposUci = {
-  salida: 500,
+  salida: 0,
   llegada: 4500,
   colocacion: 5300,
   temperatura: 8300,
@@ -19,7 +12,6 @@ export const tiemposUci = {
 };
 export const faseTexto: Record<FaseUci, string> = {
   LISTO: 'Listo para medir',
-  SOLICITADA: 'Medición solicitada',
   ENFERMERA_EN_CAMINO: 'Enfermería en camino',
   COLOCANDO_SENSORES: 'Colocando los sensores',
   MIDIENDO: 'Midiendo…',
@@ -30,7 +22,6 @@ export const faseTexto: Record<FaseUci, string> = {
 export function faseEn(elapsed: number, resultadoEn?: number, canceladaEn?: number): FaseUci {
   if (canceladaEn !== undefined)
     return elapsed < canceladaEn + tiemposUci.regreso ? 'REGRESANDO' : 'LISTO';
-  if (elapsed < tiemposUci.salida) return 'SOLICITADA';
   if (elapsed < tiemposUci.llegada) return 'ENFERMERA_EN_CAMINO';
   if (elapsed < tiemposUci.colocacion) return 'COLOCANDO_SENSORES';
   if (resultadoEn === undefined || elapsed < Math.max(resultadoEn, tiemposUci.oxigenoPulso))

@@ -97,6 +97,7 @@ type Props = {
   onDerivar: () => void;
   onNuevo: () => void;
   onUci: () => void;
+  onProponerUci?: () => void;
   onPdf: () => void;
   onRetirar: () => void;
   onAtras?: () => void;
@@ -106,6 +107,15 @@ export function HojaTriaje({ consulta, dispatch, ocupado, voz, avisoVoz, ...acci
   const { etapa, paciente, resultado, turno, lecturas, errorEvaluacion } = consulta;
   const [hoja, setHoja] = useState(false);
   const urgencia = resultado?.urgencia;
+  const propuestaMedia = urgencia === 'MEDIA' && acciones.onProponerUci && (
+    <Boton
+      secundario
+      disabled={ocupado}
+      onClick={consulta.propuestaUci ? acciones.onUci : acciones.onProponerUci}
+    >
+      {consulta.propuestaUci ? 'Abrir en UCI' : 'Proponer ingreso a UCI'}
+    </Boton>
+  );
   const items = [
     paciente.nombreCompleto || undefined,
     paciente.edad != null ? paciente.edad + ' años' : undefined,
@@ -310,6 +320,7 @@ export function HojaTriaje({ consulta, dispatch, ocupado, voz, avisoVoz, ...acci
         <p className="text-xs text-slate-600 dark:text-slate-300">
           Revisa la evaluación antes de derivar.
         </p>
+        {propuestaMedia}
         {urgencia === 'NULA' && consulta.idGuardado && (
           <div className="space-y-2">
             <p className="text-sm">La evaluación anterior sigue en el historial.</p>
@@ -345,6 +356,12 @@ export function HojaTriaje({ consulta, dispatch, ocupado, voz, avisoVoz, ...acci
             <p className="mt-1">Paciente recibido en Observación.</p>
           </details>
         )}
+        {propuestaMedia}
+        {errorEvaluacion && (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-200">
+            {errorEvaluacion}
+          </p>
+        )}
         {etapa === 'fin' && urgencia !== 'NULA' && (
           <div>
             <Boton onClick={acciones.onPdf} secundario>
@@ -357,7 +374,9 @@ export function HojaTriaje({ consulta, dispatch, ocupado, voz, avisoVoz, ...acci
     pie =
       etapa === 'fin' &&
       (urgencia === 'ALTA' ? (
-        <Boton onClick={acciones.onUci}>Continuar en la UCI</Boton>
+        <Boton onClick={acciones.onUci} disabled={ocupado}>
+          Continuar en la UCI
+        </Boton>
       ) : (
         <Boton onClick={acciones.onNuevo}>Nueva consulta</Boton>
       ));

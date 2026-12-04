@@ -47,14 +47,14 @@ function Enfermeria({
   const movimiento = enCamino || regreso;
   const inicioRegreso = regresoDesde ?? transcurrido;
   const avance =
-    fase === 'LISTO' || fase === 'SOLICITADA'
+    fase === 'LISTO'
       ? 0
       : enCamino
         ? (transcurrido - tiemposUci.salida) / (tiemposUci.llegada - tiemposUci.salida)
         : regreso
           ? avanceRegreso * (1 - (transcurrido - inicioRegreso) / tiemposUci.regreso)
           : 1;
-  const enCama = fase !== 'LISTO' && fase !== 'SOLICITADA';
+  const enCama = fase !== 'LISTO';
   const fichaRuta = recorrerUci(ruta, suave ? Number(enCama && !regreso) : avance);
   useFrame(() => {
     objetivoRef.current = fichaRuta.posicion;
@@ -76,15 +76,7 @@ function Enfermeria({
         escala={0.98}
         uniforme="#206b67"
         pausa={suave}
-        gesto={
-          movimiento && !suave
-            ? 'caminar'
-            : manos
-              ? 'señalar'
-              : fase === 'SOLICITADA'
-                ? 'levantarse'
-                : 'idle_respirando'
-        }
+        gesto={movimiento && !suave ? 'caminar' : manos ? 'señalar' : 'idle_respirando'}
         ritmo={Math.min(2.3, Math.max(0.75, fichaRuta.distancia / 5.1))}
         manos={junto && manos ? [medirTemperatura ? 1.32 : 1.06, 0.39] : undefined}
       />

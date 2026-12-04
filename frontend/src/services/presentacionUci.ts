@@ -13,6 +13,12 @@ export const estadosSenal = {
   SIN_CONEXION: 'Sin conexión con el dispositivo',
 } as const;
 
+export const origenMedicion = {
+  SENSOR: 'Sensor',
+  MANUAL: 'Registro previo',
+  AUTOMATICA: 'Automático',
+} as const;
+
 // Umbrales ilustrativos, sin validación clínica. No se usan para decidir ingresos ni egresos.
 export const umbralesUci: Record<
   keyof SignosUci,
@@ -23,7 +29,7 @@ export const umbralesUci: Record<
   spo2: { normal: [95, 100], atencion: [91, 100] },
 };
 export function bandaVisual(clave: keyof SignosUci, valor?: number) {
-  if (valor === undefined || import.meta.env.VITE_UCI_UMBRALES_VISUALES !== '1') return '';
+  if (valor === undefined || import.meta.env.VITE_UCI_UMBRALES_VISUALES === '0') return '';
   const { normal, atencion } = umbralesUci[clave];
   if (valor >= normal[0] && valor <= normal[1]) return 'Normal';
   if (valor >= atencion[0] && valor <= atencion[1]) return 'Atención';

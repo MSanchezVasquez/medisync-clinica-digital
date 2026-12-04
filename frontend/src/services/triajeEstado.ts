@@ -121,6 +121,7 @@ export type Consulta = {
   escenaRestaurada?: SnapshotTriaje['escena'];
   resultado?: Evaluacion;
   idGuardado?: string;
+  propuestaUci?: boolean;
   errorDni?: string;
   errorEvaluacion?: string;
   telefono?: string;
@@ -144,6 +145,7 @@ export type Accion =
   | { tipo: 'resultado'; resultado: Evaluacion }
   | { tipo: 'errorEvaluacion'; mensaje: string }
   | { tipo: 'derivar'; id?: string }
+  | { tipo: 'guardado'; id: string; propuesta?: boolean }
   | { tipo: 'retirado' };
 
 type DatosEtapa = Pick<
@@ -416,6 +418,7 @@ function restaurar(estado: Consulta, accion: Retroceso): Consulta {
     captura: dimensiones && !recapturar ? datos.captura : undefined,
     capturaId: dimensiones && !recapturar ? datos.capturaId : undefined,
     errorCaptura: undefined,
+    propuestaUci: undefined,
     resultado,
     turno: pagina === 'llegada' ? '' : estado.turno,
     transcurrido: 0,
@@ -545,7 +548,11 @@ function reducir(estado: Consulta, accion: Accion): Consulta {
         (estado.etapa !== 'entrevista' && estado.etapa !== 'evaluando')
       )
         return estado;
-      return { ...cambiar(estado, 'evaluando'), errorEvaluacion: undefined };
+      return {
+        ...cambiar(estado, 'evaluando'),
+        errorEvaluacion: undefined,
+        propuestaUci: undefined,
+      };
     case 'resultado':
       return estado.etapa === 'evaluando'
         ? { ...cambiar(estado, 'resultado'), resultado: accion.resultado }
@@ -562,6 +569,13 @@ function reducir(estado: Consulta, accion: Accion): Consulta {
         : estado;
     case 'retirado':
       return { ...estado, idGuardado: undefined, errorEvaluacion: undefined };
+    case 'guardado':
+      return {
+        ...estado,
+        idGuardado: accion.id,
+        propuestaUci: accion.propuesta,
+        errorEvaluacion: undefined,
+      };
   }
 }
 

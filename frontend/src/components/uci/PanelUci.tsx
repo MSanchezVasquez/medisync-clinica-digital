@@ -7,6 +7,7 @@ import {
   estadosSenal,
   formatoFecha,
   formatoHora,
+  origenMedicion,
 } from '../../services/presentacionUci';
 
 export function UrgenciaUci({ urgencia }: { urgencia: string }) {
@@ -121,16 +122,18 @@ export function SignosUciPanel({
   cama,
   historial,
   errorLecturas,
+  resultado,
 }: {
   cama: CamaUci;
   historial: MedicionUci[];
   errorLecturas: string;
+  resultado?: MedicionUci;
 }) {
   const inicial = historial.find((m) => m.inicial);
   const ultima = historial[0] ?? cama.ingreso?.mediciones[0];
   const vivo =
     cama.lectura && (!ultima || cama.lectura.timestamp > ultima.tomadaEn) ? cama.lectura : null;
-  const actual = vivo ?? ultima;
+  const actual = resultado ?? vivo ?? ultima;
   return (
     <>
       <div className="uci-ficha-titulo">
@@ -141,8 +144,8 @@ export function SignosUciPanel({
       </div>
       {actual ? (
         <p className="uci-secundario">
-          {formatoHora(vivo?.timestamp ?? ultima?.tomadaEn)} ·{' '}
-          {vivo || ultima?.origen === 'SENSOR' ? 'Sensor' : 'Manual'}
+          {formatoHora(resultado?.tomadaEn ?? vivo?.timestamp ?? ultima?.tomadaEn)} ·{' '}
+          {origenMedicion[actual.origen]}
         </p>
       ) : (
         <p className="uci-secundario">Aún no hay una medición disponible.</p>
@@ -208,7 +211,7 @@ export function SignosUciPanel({
                   <td>{cifra(m.temperatura)}</td>
                   <td>{cifra(m.spo2)}</td>
                   <td>
-                    {m.origen === 'SENSOR' ? 'Sensor' : 'Manual'}
+                    {origenMedicion[m.origen]}
                     {m.tomadaPor?.nombre && <small>{m.tomadaPor.nombre}</small>}
                   </td>
                 </tr>
@@ -225,11 +228,13 @@ export function ColaUci({
   sala,
   destacado,
   puedeGestionar,
+  ocupado,
   seleccionar,
 }: {
   sala: SalaUci;
   destacado: string | null;
   puedeGestionar: boolean;
+  ocupado: boolean;
   seleccionar: (i: IngresoUci) => void;
 }) {
   const llena = sala.camas.every((cama) => cama.ingreso);
@@ -256,7 +261,7 @@ export function ColaUci({
               {formatoFecha(ingreso.creadoEn)} ·{' '}
               {ingreso.origen === 'TRIAJE_ALTA'
                 ? 'Triaje de urgencia alta'
-                : 'Propuesto manualmente'}
+                : 'Propuesto por el equipo'}
             </p>
             {llena ? (
               <span className="uci-espera">Esperando cama</span>
@@ -265,6 +270,7 @@ export function ColaUci({
                 <button
                   className="uci-boton uci-primario"
                   type="button"
+                  disabled={ocupado}
                   onClick={() => seleccionar(ingreso)}
                 >
                   Ingresar a cama

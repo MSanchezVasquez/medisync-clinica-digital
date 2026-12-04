@@ -4,7 +4,7 @@ export type SignosUci = { pulso: number; temperatura: number; spo2: number };
 export type MedicionUci = SignosUci & {
   id: string;
   tomadaEn: string;
-  origen: 'SENSOR' | 'MANUAL';
+  origen: 'SENSOR' | 'MANUAL' | 'AUTOMATICA';
   inicial: boolean;
   solicitudId?: string | null;
   tomadaPor?: { id: string; nombre: string } | null;
@@ -42,7 +42,7 @@ export type CamaUci = {
   numero: number;
   dispositivoId: string;
   ingreso: IngresoUci | null;
-  lectura: (SignosUci & { timestamp: string }) | null;
+  lectura: (SignosUci & { timestamp: string; origen: 'AUTOMATICA' | 'SENSOR' }) | null;
   senal: 'EN_ESPERA' | 'ACTIVA' | 'DESACTUALIZADA' | 'SIN_CONEXION';
 };
 export type SalaUci = { capacidad: number; cola: IngresoUci[]; camas: CamaUci[] };
