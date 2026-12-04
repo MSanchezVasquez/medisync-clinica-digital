@@ -2,12 +2,13 @@ import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { CatmullRomCurve3, MathUtils, Vector3, type PerspectiveCamera } from 'three';
 import type { Consulta, Etapa, Urgencia } from '../../services/triajeEstado';
+import { escenaEn, limitarCamara } from './navegacionTriaje';
 
 type Punto = [number, number, number];
 type Vista = { posicion: Punto; mirar: Punto; fov: number };
 const vistas: Record<Etapa, Vista> = {
-  espera: { posicion: [0.15, 4.0, 12.9], mirar: [-0.25, 1.1, -1.45], fov: 47 },
-  llegada: { posicion: [-6.8, 2.52, 5.08], mirar: [-4.68, 1.1, -0.7], fov: 48 },
+  espera: { posicion: [0.15, 3.6, 6.05], mirar: [-0.25, 1.1, -1.45], fov: 63 },
+  llegada: { posicion: [-4.42, 2.6, 5.44], mirar: [-5.53, 1.0, 1.15], fov: 56 },
   identificacion: { posicion: [-1.22, 2.35, 4.28], mirar: [-3.39, 1.18, -0.31], fov: 38 },
   antropometria: { posicion: [-0.87, 4.65, 3.32], mirar: [-0.55, 0.79, 0.39], fov: 35 },
   entrevista: { posicion: [4.57, 2.15, 4.9], mirar: [2.03, 1.06, 0.13], fov: 37 },
@@ -17,7 +18,7 @@ const vistas: Record<Etapa, Vista> = {
   fin: { posicion: [4.54, 2.65, 5.45], mirar: [3.78, 1.14, -0.8], fov: 44 },
 };
 const vistasDestino: Record<Urgencia, Vista> = {
-  ALTA: { posicion: [4.98, 2.32, 2.7], mirar: [5.76, 1.02, -2.4], fov: 42 },
+  ALTA: { posicion: [5.06, 2.68, 4.05], mirar: [5.58, 1.03, -0.7], fov: 46 },
   MEDIA: { posicion: [3.2, 2.48, 2.88], mirar: [4.34, 1.2, -2.08], fov: 43 },
   BAJA: { posicion: [-1.86, 2.42, 4.2], mirar: [-4.52, 1.02, -2.26], fov: 45 },
   NULA: { posicion: [-3.22, 2.62, 4.1], mirar: [-6.0, 1.09, -0.43], fov: 44 },
@@ -120,12 +121,14 @@ export function CamaraTriaje({
       const lateral =
         Number(v.has('KeyD') || v.has('ArrowRight')) - Number(v.has('KeyA') || v.has('ArrowLeft'));
       const avance = Math.min(delta, 0.05) * 2.4;
-      camera.translateX(avance * lateral);
-      camera.translateZ(-avance * longitudinal);
       if (longitudinal || lateral) {
-        camera.position.x = MathUtils.clamp(camera.position.x, -8, 8);
-        camera.position.z = MathUtils.clamp(camera.position.z, -4.35, 14);
-        camera.position.y = MathUtils.clamp(camera.position.y, 0.8, 6.3);
+        const origen = camera.position.toArray();
+        camera.translateX(avance * lateral);
+        camera.translateZ(-avance * longitudinal);
+        const { entrada, emergencia } = escenaEn(consulta, reducido);
+        camera.position.set(
+          ...limitarCamara(origen, camera.position.toArray(), entrada, emergencia)
+        );
       }
       return;
     }

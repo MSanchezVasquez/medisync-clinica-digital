@@ -8,6 +8,7 @@ import { CoreografiaTriaje } from './CoreografiaTriaje';
 import { EfectosTriaje } from './EfectosTriaje';
 import { MonitorTriaje, SalaClinica } from './EntornoTriaje';
 import { LimiteEscena } from './LimiteEscena';
+import { MarcadoresSala } from './MarcadoresSala';
 
 type Props = {
   consulta: Consulta;
@@ -16,6 +17,7 @@ type Props = {
   camaraLibre: boolean;
   voz: boolean;
   ocupado: boolean;
+  depurar?: boolean;
 };
 
 type Calidad = 'completa' | 'básica' | 'crítica';
@@ -96,6 +98,7 @@ export default function EstacionTriaje3D({
   camaraLibre,
   voz,
   ocupado,
+  depurar,
 }: Props) {
   const reducido = Boolean(useReducedMotion());
   const [movil] = useState(() => window.matchMedia('(pointer: coarse)').matches);
@@ -135,7 +138,7 @@ export default function EstacionTriaje3D({
             antialias: true,
           }}
           dpr={dpr}
-          camera={{ position: [0.4, 4.15, 13], fov: 45, near: 0.1, far: 60 }}
+          camera={{ position: [0.2, 3.6, 6.05], fov: 58, near: 0.1, far: 60 }}
           onCreated={({ camera, gl }) => {
             camera.lookAt(0, 1.04, -1.2);
             const contexto = gl.getContext();
@@ -154,6 +157,7 @@ export default function EstacionTriaje3D({
           <AjustarLienzo dpr={dpr} />
           <AjustarCalidad calidad={calidad} limite={limite} cambiar={setCalidad} />
           <SalaClinica altaCalidad={alta} />
+          {depurar && <MarcadoresSala consulta={consulta} />}
           <CamaraTriaje consulta={consulta} libre={camaraLibre} reducido={reducido} />
           <Suspense fallback={null}>
             <CoreografiaTriaje

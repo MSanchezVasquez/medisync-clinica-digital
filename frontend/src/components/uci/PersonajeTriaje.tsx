@@ -34,6 +34,24 @@ function animarRostro(mallas: SkinnedMesh[], parpadeo: number, mandibula: number
   }
 }
 
+function alinearBrazos(rig: ReturnType<typeof clone>, objetivo: [alto: number, distancia: number]) {
+  const superior = 0.258;
+  const inferior = 0.244;
+  const vertical = 1.42 - objetivo[0];
+  const horizontal = objetivo[1];
+  const distancia = Math.min(superior + inferior - 0.003, Math.hypot(vertical, horizontal));
+  const flexion = Math.acos(
+    (distancia ** 2 - superior ** 2 - inferior ** 2) / (2 * superior * inferior)
+  );
+  const hombro =
+    Math.atan2(horizontal, vertical) -
+    Math.atan2(inferior * Math.sin(flexion), superior + inferior * Math.cos(flexion));
+  for (const lado of ['I', 'D']) {
+    rig.getObjectByName('brazo' + lado)?.rotation.set(-hombro, 0, 0);
+    rig.getObjectByName('ante' + lado)?.rotation.set(-flexion, 0, 0);
+  }
+}
+
 export function PersonajeTriaje({
   posicion,
   giro = 0,
@@ -47,6 +65,8 @@ export function PersonajeTriaje({
   piel = '#d7aa89',
   fiebre = false,
   postura = 0,
+  manos,
+  fijarPose = false,
 }: {
   posicion: Punto;
   giro?: number;
@@ -60,6 +80,8 @@ export function PersonajeTriaje({
   piel?: string;
   fiebre?: boolean;
   postura?: number;
+  manos?: [alto: number, distancia: number];
+  fijarPose?: boolean;
 }) {
   const gltf = useLoader(GLTFLoader, import.meta.env.BASE_URL + 'triaje/personaje.glb', (loader) =>
     loader.setMeshoptDecoder(MeshoptDecoder)
@@ -94,8 +116,12 @@ export function PersonajeTriaje({
     if (anterior && anterior !== siguiente) anterior.crossFadeTo(siguiente, 0.26, false);
     if (gesto === 'idle_respirando' && fase) siguiente.time = fase % clip.duration;
     siguiente.play();
+    if (fijarPose) {
+      siguiente.time = clip.duration - 0.001;
+      personaje.mezclador.update(0);
+    }
     movimiento.current = siguiente;
-  }, [gesto, gltf.animations, personaje, fase]);
+  }, [gesto, gltf.animations, personaje, fase, fijarPose]);
   useEffect(
     () => () => {
       personaje.mezclador.stopAllAction();
@@ -110,6 +136,7 @@ export function PersonajeTriaje({
   useFrame(({ clock }, delta) => {
     if (pausa) return;
     personaje.mezclador.update(Math.min(delta, 0.055) * ritmo);
+    if (manos) alinearBrazos(personaje.escena, manos);
     const tiempo = clock.elapsedTime + fase * 2;
     const parpadeo = Math.max(0, 1 - Math.abs((tiempo % 4.9) - 0.21) * 12);
     const mandibula = voz ? Math.abs(Math.sin(tiempo * 13) * 0.74 + 0.14) : 0;

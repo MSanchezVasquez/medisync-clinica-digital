@@ -237,8 +237,8 @@ export function SalaClinica({ altaCalidad }: { altaCalidad: boolean }) {
         shadow-bias={-0.00014}
         shadow-radius={2}
       />
-      <mesh position={[0, -0.065, -1]} receiveShadow>
-        <boxGeometry args={[17, 0.13, 10]} />
+      <mesh position={[0, -0.065, 0.5]} receiveShadow>
+        <boxGeometry args={[17, 0.13, 12]} />
         <meshPhysicalMaterial
           color="#a8c3c4"
           roughness={0.37}
@@ -246,12 +246,12 @@ export function SalaClinica({ altaCalidad }: { altaCalidad: boolean }) {
           clearcoatRoughness={0.36}
         />
       </mesh>
-      <gridHelper args={[16, 32, '#80a3a5', '#90aeb1']} position={[0, 0.001, -1]} />
+      <gridHelper args={[16, 32, '#80a3a5', '#90aeb1']} position={[0, 0.002, 0.5]} />
       <Caja posicion={[0, 1.75, -5.1]} tamano={[17, 3.5, 0.18]} color="#d3e5e7" />
       <Caja posicion={[0, 0.44, -4.97]} tamano={[17, 0.87, 0.07]} color="#7ea6a8" />
       <Caja posicion={[0, 0.069, -4.91]} tamano={[17, 0.14, 0.071]} color="#4e7580" />
-      <Caja posicion={[8.4, 1.7, -1]} tamano={[0.13, 3.4, 8.3]} color="#c1d5da" />
-      <Caja posicion={[-8.4, 1.7, -1]} tamano={[0.13, 3.4, 8.3]} color="#bcd5d8" />
+      <Caja posicion={[8.4, 1.7, 0.4]} tamano={[0.13, 3.4, 11.1]} color="#c1d5da" />
+      <Caja posicion={[-8.4, 1.7, 0.4]} tamano={[0.13, 3.4, 11.1]} color="#bcd5d8" />
       {[-6, -2, 2, 6].map((x) => (
         <group key={x} position={[x, 0, -1.82]}>
           <Caja posicion={[0, 3.12, 0]} tamano={[2.48, 0.11, 0.36]} color="#9daeb3" />
@@ -269,8 +269,8 @@ export function SalaClinica({ altaCalidad }: { altaCalidad: boolean }) {
       {[-7.02, -5.93, -4.85].map((x) => (
         <Caja key={x} posicion={[x, 1.94, -4.74]} tamano={[0.055, 1.83, 0.06]} color="#dbebeb" />
       ))}
-      <Caja posicion={[-3.42, 0.55, -0.76]} tamano={[2.32, 1.1, 0.82]} color="#4c8e91" />
-      <Caja posicion={[-3.42, 1.12, -0.76]} tamano={[2.45, 0.11, 0.99]} color="#e1efed" />
+      <Caja posicion={[-3.42, 0.36, -0.76]} tamano={[2.32, 0.72, 0.82]} color="#4c8e91" />
+      <Caja posicion={[-3.42, 0.72, -0.76]} tamano={[2.45, 0.06, 0.99]} color="#e1efed" />
       <Caja posicion={[-3.42, 0.16, -0.3]} tamano={[2.27, 0.16, 0.05]} color="#396571" />
       <Rotulo titulo="Admisión" detalle="Identificación y turno" posicion={[-3.45, 2.67, -4.94]} />
       <Rotulo titulo="Triaje" detalle="Entrevista y monitoreo" posicion={[1.46, 2.67, -4.94]} />
@@ -283,7 +283,7 @@ export function SalaClinica({ altaCalidad }: { altaCalidad: boolean }) {
       <Rotulo
         titulo="Observación"
         detalle="Seguimiento"
-        posicion={[4.44, 2.01, -4.93]}
+        posicion={[4.44, 2.65, -4.93]}
         color="#63472f"
         ancho={1.32}
       />
@@ -293,19 +293,9 @@ export function SalaClinica({ altaCalidad }: { altaCalidad: boolean }) {
         posicion={[-5.92, 2.77, -4.69]}
         color="#286053"
       />
-      <Caja posicion={[6.48, 1.15, -4.94]} tamano={[2.19, 2.31, 0.19]} color="#53707d" />
-      {[5.97, 6.99].map((x) => (
-        <group key={x}>
-          <Caja posicion={[x, 1.15, -4.79]} tamano={[0.969, 2.17, 0.13]} color="#607e91" />
-          <Caja posicion={[x, 1.68, -4.705]} tamano={[0.36, 0.64, 0.045]} color="#adc6d1" />
-          <Caja
-            posicion={[x + (x < 6.5 ? 0.28 : -0.28), 1.02, -4.694]}
-            tamano={[0.069, 0.25, 0.055]}
-            color="#d6e1e4"
-            metal={0.8}
-          />
-        </group>
-      ))}
+      <Caja posicion={[4.44, 1.05, -4.92]} tamano={[1.12, 2.1, 0.13]} color="#a49277" />
+      <Caja posicion={[4.44, 1.55, -4.84]} tamano={[0.53, 0.63, 0.05]} color="#c2c7b5" />
+      <Rotulo titulo="Salida" posicion={[-7.17, 2.27, 2.69]} ancho={1.12} color="#236052" />
       {[-7.09, -6.31, -5.53, -4.75].map((x) => (
         <group key={x}>
           <Caja posicion={[x, 0.46, -2.92]} tamano={[0.67, 0.105, 0.68]} color="#447c85" />

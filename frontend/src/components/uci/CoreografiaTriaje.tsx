@@ -1,51 +1,30 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { MathUtils, type Mesh } from 'three';
-import {
-  faseSensor,
-  plazos,
-  valorSensor,
-  type Consulta,
-  type Urgencia,
-} from '../../services/triajeEstado';
+import { faseSensor, valorSensor, type Consulta, type Urgencia } from '../../services/triajeEstado';
 import { Caja, Rotulo } from './EntornoTriaje';
-import { PersonajeTriaje, type Gesto } from './PersonajeTriaje';
+import { PersonajeTriaje } from './PersonajeTriaje';
+import { anclas, destinos, escenaEn, obstaculos, puertas, type Punto } from './navegacionTriaje';
 
-type Punto = [number, number, number];
 const colores: Record<Urgencia, string> = {
   ALTA: '#ed5d5e',
   MEDIA: '#e9ad45',
   BAJA: '#48c188',
   NULA: '#98a7af',
 };
-const partida: Punto = [-7.25, 0, 1.63];
-const mostrador: Punto = [-3.4, 0, 0.43];
-const plataforma: Punto = [-0.57, 0.13, 0.56];
-const silla: Punto = [1.54, -0.39, 0.34];
-const planta: Punto = [1.54, 0, 0.34];
-const finalRuta: Record<Urgencia, Punto> = {
-  ALTA: [6.42, 0, -3.87],
-  MEDIA: [4.33, 0, -3.11],
-  BAJA: [-5.63, -0.39, -2.98],
-  NULA: [-7.12, 0, 1.42],
-};
-
 function transicion(a: Punto, b: Punto, t: number): Punto {
   const avance = MathUtils.smoothstep(t, 0, 1);
-  return [
-    MathUtils.lerp(a[0], b[0], avance),
-    MathUtils.lerp(a[1], b[1], avance),
-    MathUtils.lerp(a[2], b[2], avance),
-  ];
+  return [MathUtils.lerp(a[0], b[0], avance), MathUtils.lerp(a[1], b[1], avance), MathUtils.lerp(a[2], b[2], avance)];
 }
 
-function Camilla({ pos }: { pos: Punto }) {
+function Camilla({ pos, giro }: { pos: Punto; giro: number }) {
   return (
-    <group position={pos}>
-      <Caja posicion={[0, 0.77, 0]} tamano={[0.82, 0.16, 2.05]} color="#dceeea" />
-      <Caja posicion={[0, 0.86, -0.63]} tamano={[0.61, 0.13, 0.48]} color="#f8fffc" />
-      <Caja posicion={[0, 0.68, 0]} tamano={[0.87, 0.12, 2.12]} color="#347883" metal={0.5} />
-      <Caja posicion={[0, 0.36, 0]} tamano={[0.49, 0.51, 0.72]} color="#6e8895" metal={0.51} />
+    <group position={pos} rotation={[0, giro, 0]}>
+      <Caja posicion={[0, 0.5, 0]} tamano={[0.82, 0.1, 2.05]} color="#dceeea" />
+      <Caja posicion={[0, 0.59, -0.63]} tamano={[0.61, 0.13, 0.48]} color="#f8fffc" />
+      <Caja posicion={[0, 0.43, 0]} tamano={[0.87, 0.12, 2.12]} color="#347883" metal={0.5} />
+      <Caja posicion={[0, 0.27, 0]} tamano={[0.49, 0.34, 0.72]} color="#6e8895" metal={0.51} />
+      <Caja posicion={[0, 1.08, -1.09]} tamano={[0.58, 0.056, 0.08]} color="#507681" metal={0.4} />
       {[-1, 1].flatMap((lado) =>
         [-1, 1].map((extremo) => (
           <group key={lado + ',' + extremo} position={[lado * 0.35, 0.123, extremo * 0.76]}>
@@ -108,166 +87,117 @@ export function CoreografiaTriaje({
   const evaluar = etapa === 'evaluando';
   const mostrarResultado = etapa === 'resultado' || etapa === 'derivacion' || etapa === 'fin';
   const derivar = etapa === 'derivacion' || etapa === 'fin';
-  const camilla = derivar && resultado?.urgencia === 'ALTA';
-  const avance = etapa === 'fin' || reducido ? 1 : Math.min(1, t / (plazos.derivacion / 1000));
-  const escala = MathUtils.clamp((paciente?.altura ?? 170) / 173, 0.88, 1.12);
-  const contando = entrevista && voz;
+  const perspectiva = escenaEn(consulta, reducido);
+  const avatar = perspectiva.paciente;
+  const cama = perspectiva.camilla;
+  const camillero = perspectiva.camillero;
+  const pacientePos = avatar?.posicion ?? anclas.asiento;
+  const escala = MathUtils.clamp((paciente.altura ?? 170) / 173, 0.88, 1.12);
+  const contando = entrevista && voz && avatar?.gesto === 'sentado';
   const temp = faseSensor(consulta, 'temperatura');
   const oxi = faseSensor(consulta, 'spo2');
-  const colocandoOxi = oxi === 'colocando';
-  const termometroActivo =
-    entrevista && (temp === 'colocando' || (temp === 'midiendo' && t < 1.72));
-  const enfermeraPos: Punto =
-    llegada || identificacion || etapa === 'espera'
-      ? [-3.4, 0, -1.49]
-      : derivar && resultado?.urgencia === 'MEDIA'
-        ? transicion([2.69, 0, 0.1], [4.22, 0, -2.6], avance)
-        : [2.72, 0, 0.34];
-  let posicion: Punto = silla;
-  let giro = 1.24;
-  let gesto: Gesto = 'sentado';
-
-  if (llegada) {
-    posicion = transicion(partida, mostrador, reducido ? 1 : t / 4.6);
-    posicion[1] += reducido ? 0 : Math.abs(Math.sin(t * 6.8)) * 0.035;
-    giro = 1.66;
-    gesto = reducido ? 'idle_respirando' : 'caminar';
-  } else if (identificacion) {
-    posicion = mostrador;
-    giro = Math.PI;
-    gesto = ocupado || Boolean(paciente && t < 1.9) ? 'entregar_documento' : 'idle_respirando';
-  } else if (etapa === 'antropometria') {
-    posicion = transicion(mostrador, plataforma, antropometria ? (reducido ? 1 : t / 1.65) : 0);
-    giro = 0.55;
-    gesto = antropometria && !reducido && t < 1.6 ? 'caminar' : 'idle_respirando';
-  } else if (entrevista) {
-    posicion = reducido || t > 0.85 ? silla : transicion(planta, silla, t / 0.85);
-    gesto = !reducido && t < 0.81 ? 'sentarse' : contando ? 'hablar_gesticulando' : 'sentado';
-  } else if (derivar && resultado) {
-    const destino = finalRuta[resultado.urgencia];
-    posicion = transicion(planta, destino, Math.max(0, (avance - 0.18) / 0.82));
-    giro = resultado.urgencia === 'MEDIA' ? 2.1 : resultado.urgencia === 'BAJA' ? -2.04 : -1.59;
-    gesto =
-      t < 1 && !reducido && etapa !== 'fin'
-        ? 'levantarse'
-        : avance < 0.985
-          ? 'caminar'
-          : resultado.urgencia === 'BAJA'
-            ? 'sentado'
-            : 'idle_respirando';
-  }
-  const camaPos = transicion([2.24, 0, 0.83], finalRuta.ALTA, Math.max(0, (avance - 0.2) / 0.8));
-  const acostado = camilla && (avance >= 0.23 || reducido);
-  const pacientePos =
-    camilla && !acostado ? transicion(silla, [2.13, 0.73, 0.86], avance / 0.23) : posicion;
-  const puerta = MathUtils.smoothstep(t, 0, 0.92) * (1 - MathUtils.smoothstep(t, 3.55, 4.55));
-  const abrir = llegada && !reducido ? puerta : 0;
+  const sentado = entrevista && avatar?.gesto === 'sentado';
+  const colocandoOxi = sentado && oxi === 'colocando';
+  const termometroActivo = sentado && temp !== 'sin_sensor' && temp !== 'estable' && t < 3.9;
   const fiebre = /\bfiebre\b/i.test(consulta.sintomas) && temp === 'estable';
   const pulso = valorSensor(consulta, 'frecuenciaCardiaca');
-  const enfermeraGesto =
+  const enfermera = perspectiva.enfermera;
+  const asistiendo =
     (llegada && t > 2.8) ||
     colocandoOxi ||
     termometroActivo ||
     evaluar ||
-    Boolean(identificacion && consulta.errorDni) ||
-    Boolean(evaluar && consulta.errorEvaluacion)
-      ? 'señalar'
-      : derivar && resultado?.urgencia === 'MEDIA' && avance < 0.98
-        ? 'caminar'
-        : 'idle_respirando';
-  const enfermeraGiro =
-    llegada || identificacion || etapa === 'espera'
-      ? consulta.errorDni
-        ? Math.sin(t * 7) * 0.22
-        : 0.1
-      : -1.34;
-
+    Boolean(identificacion && consulta.errorDni);
+  const uniforme =
+    paciente.sexo === 'Femenino'
+      ? '#645387'
+      : paciente.sexo === 'Masculino'
+        ? '#465d85'
+        : '#524e77';
   return (
     <>
-      <group position={[-7.68, 1.12, 1.31]} rotation={[0, -abrir * 1.16, 0]}>
-        <Caja posicion={[0.4, 0, 0]} tamano={[0.8, 2.23, 0.095]} color="#72a0a8" />
-        <Caja posicion={[0.4, 0.36, 0.052]} tamano={[0.55, 0.91, 0.033]} color="#b0cdd0" />
-      </group>
+      {Object.entries(anclas).map(([nombre, posicion]) => (
+        <group key={nombre} name={nombre} position={posicion} />
+      ))}
+      {[
+        ...obstaculos.filter((caja) => caja.nombre.startsWith('jamba')),
+        ...puertas(perspectiva.entrada, perspectiva.emergencia),
+      ].map((caja) => (
+        <Caja
+          key={caja.nombre}
+          posicion={caja.centro}
+          tamano={caja.tamaño}
+          color={caja.nombre.startsWith('jamba') ? '#456c78' : '#83aeb5'}
+        />
+      ))}
       <PersonajeTriaje
-        posicion={enfermeraPos}
-        giro={enfermeraGiro}
-        gesto={enfermeraGesto}
+        posicion={enfermera.posicion}
+        giro={enfermera.giro}
+        gesto={asistiendo ? 'señalar' : enfermera.gesto}
         pausa={pausa}
-        ritmo={ritmo}
+        ritmo={enfermera.ritmo * ritmo}
         uniforme="#267d77"
       />
-      <PersonajeTriaje
-        posicion={[-7.05, -0.4, -3.07]}
-        gesto="sentado"
-        giro={0.13}
-        fase={0.33}
-        ritmo={0.82}
-        uniforme="#894d50"
-        piel="#b78966"
-        pausa={pausa}
-      />
-      <PersonajeTriaje
-        posicion={[-6.22, -0.4, -3.03]}
-        gesto="sentado"
-        giro={-0.14}
-        fase={1.57}
-        ritmo={1.09}
-        uniforme="#846840"
-        pausa={pausa}
-      />
-      <PersonajeTriaje
-        posicion={[-4.75, -0.4, -3.11]}
-        gesto="sentado"
-        giro={0.35}
-        fase={2.07}
-        ritmo={0.94}
-        uniforme="#53567a"
-        piel="#955f51"
-        pausa={pausa}
-      />
-      {etapa !== 'espera' && !acostado && (
+      {perspectiva.personas.map((persona, i) => (
         <PersonajeTriaje
-          posicion={pacientePos}
-          giro={giro}
+          key={persona.nombre}
+          posicion={persona.posicion}
+          giro={persona.giro}
+          gesto={persona.gesto}
+          fase={i * 0.76 + 0.22}
+          ritmo={persona.ritmo}
+          uniforme={['#894d50', '#846840', '#53567a'][i]}
+          piel={['#b78966', '#d7aa89', '#955f51'][i]}
+          pausa={pausa}
+        />
+      ))}
+      {avatar && (
+        <PersonajeTriaje
+          posicion={avatar.posicion}
+          giro={avatar.giro}
           escala={escala}
-          gesto={camilla ? 'acostarse' : gesto}
-          uniforme="#544888"
+          gesto={contando ? 'hablar_gesticulando' : avatar.gesto}
+          uniforme={uniforme}
           voz={contando}
           pausa={pausa}
-          ritmo={ritmo}
+          ritmo={avatar.ritmo * ritmo}
           fiebre={fiebre}
           postura={fiebre ? 0.055 : 0}
         />
       )}
-      {camilla && (
+      {cama && camillero && (
         <>
-          <Camilla pos={camaPos} />
+          <Camilla pos={cama.posicion} giro={cama.giro} />
           <PersonajeTriaje
-            posicion={[camaPos[0], 0, camaPos[2] + 1.25]}
-            giro={Math.PI}
-            gesto={avance < 0.98 ? 'empujar_camilla' : 'idle_respirando'}
+            posicion={camillero.posicion}
+            giro={camillero.giro}
+            gesto={camillero.gesto}
             uniforme="#388199"
             pausa={pausa}
-            ritmo={ritmo}
+            ritmo={camillero.ritmo * ritmo}
+            manos={[1.08, 0.34]}
           />
-          {acostado && (
-            <group position={[camaPos[0], 0.93, camaPos[2] + 0.96]} rotation={[-Math.PI / 2, 0, 0]}>
-              <PersonajeTriaje
-                posicion={[0, 0, 0]}
-                escala={escala}
-                uniforme="#544888"
-                gesto="acostarse"
-                pausa={pausa}
-                fiebre={fiebre}
-              />
+          {cama.paciente && (
+            <group position={cama.posicion} rotation={[0, cama.giro, 0]}>
+              <group position={anclas.colchon} rotation={[-Math.PI / 2, 0, 0]}>
+                <PersonajeTriaje
+                  posicion={[0, 0, 0]}
+                  escala={escala}
+                  uniforme={uniforme}
+                  gesto="acostarse"
+                  pausa={pausa}
+                  fiebre={fiebre}
+                  fijarPose
+                />
+              </group>
             </group>
           )}
         </>
       )}
-      {identificacion && (ocupado || (Boolean(paciente) && t < 1.48)) && (
+      {identificacion && (ocupado || (Boolean(paciente.nombreCompleto) && t < 1.48)) && (
         <group>
-          <Caja posicion={[-3.18, 1.205, -0.42]} tamano={[0.17, 0.017, 0.112]} color="#eaf3eb" />
-          <mesh position={[-3.18 + Math.sin(t * 3) * 0.071, 1.3, -0.42]}>
+          <Caja posicion={[-3.18, 0.8, -0.42]} tamano={[0.17, 0.017, 0.112]} color="#eaf3eb" />
+          <mesh position={[-3.18 + Math.sin(t * 3) * 0.071, 0.91, -0.42]}>
             <boxGeometry args={[0.013, 0.18, 0.12]} />
             <meshBasicMaterial color="#58e4ea" transparent opacity={0.49} depthWrite={false} />
           </mesh>
@@ -308,7 +238,7 @@ export function CoreografiaTriaje({
             posicion={[1.76, 2.06, -0.09]}
             ancho={1.26}
           />
-          {oxi !== 'sin_sensor' && (
+          {sentado && oxi !== 'sin_sensor' && (
             <group>
               <Caja posicion={[2.08, 0.82, 0.56]} tamano={[0.138, 0.077, 0.11]} color="#2c6373" />
               <Caja
@@ -354,13 +284,13 @@ export function CoreografiaTriaje({
             detalle="Clasificación de triaje"
             posicion={
               derivar
-                ? [finalRuta[resultado.urgencia][0], 2.25, finalRuta[resultado.urgencia][2] + 0.1]
+                ? [destinos[resultado.urgencia][0], 2.25, destinos[resultado.urgencia][2] + 0.1]
                 : [1.78, 1.75, -0.31]
             }
             ancho={derivar ? 1.45 : 1.23}
             color={colores[resultado.urgencia]}
           />
-          {!acostado && (
+          {avatar && (
             <mesh
               position={[pacientePos[0] + 0.26, pacientePos[1] + 1.09, pacientePos[2] + 0.24]}
               rotation={[0.38, 0, 0]}

@@ -315,6 +315,7 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
             camaraLibre={camaraLibre}
             voz={voz.voz}
             ocupado={ocupado}
+            depurar={new URLSearchParams(location.search).get('debug') === 'colisiones'}
           />
         </Suspense>
         <ControlesTriaje
