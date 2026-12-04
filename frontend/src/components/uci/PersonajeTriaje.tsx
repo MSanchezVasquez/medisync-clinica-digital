@@ -11,6 +11,7 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { ajustePies } from './navegacionTriaje';
 
 type Punto = [number, number, number];
 export type Gesto =
@@ -37,7 +38,7 @@ function animarRostro(mallas: SkinnedMesh[], parpadeo: number, mandibula: number
 function alinearBrazos(rig: ReturnType<typeof clone>, objetivo: [alto: number, distancia: number]) {
   const superior = 0.258;
   const inferior = 0.244;
-  const vertical = 1.42 - objetivo[0];
+  const vertical = 1.42 - ajustePies - objetivo[0];
   const horizontal = objetivo[1];
   const distancia = Math.min(superior + inferior - 0.003, Math.hypot(vertical, horizontal));
   const flexion = Math.acos(
@@ -67,6 +68,7 @@ export function PersonajeTriaje({
   postura = 0,
   manos,
   fijarPose = false,
+  negar = false,
 }: {
   posicion: Punto;
   giro?: number;
@@ -82,18 +84,21 @@ export function PersonajeTriaje({
   postura?: number;
   manos?: [alto: number, distancia: number];
   fijarPose?: boolean;
+  negar?: boolean;
 }) {
   const gltf = useLoader(GLTFLoader, import.meta.env.BASE_URL + 'triaje/personaje.glb', (loader) =>
     loader.setMeshoptDecoder(MeshoptDecoder)
   );
   const personaje = useMemo(() => {
     const escena = clone(gltf.scene);
+    escena.updateMatrixWorld(true);
     const mallas: SkinnedMesh[] = [];
     escena.traverse((objeto) => {
       if (!(objeto instanceof SkinnedMesh)) return;
       objeto.castShadow = true;
       objeto.receiveShadow = true;
-      objeto.frustumCulled = false;
+      objeto.computeBoundingSphere();
+      if (objeto.boundingSphere) objeto.boundingSphere.radius += 0.4;
       objeto.material = (objeto.material as MeshStandardMaterial).clone();
       const material = objeto.material as MeshStandardMaterial;
       if (objeto.name === 'uniforme') material.color.set(uniforme);
@@ -143,10 +148,13 @@ export function PersonajeTriaje({
     animarRostro(personaje.mallas, parpadeo, mandibula);
     const cabeza = personaje.escena.getObjectByName('cabeza');
     if (cabeza && postura) cabeza.rotation.x += MathUtils.clamp(postura, -0.2, 0.2);
+    if (cabeza && negar) cabeza.rotation.y += Math.sin(tiempo * 6) * 0.15;
   });
   return (
     <group position={posicion} rotation={[0, giro, 0]} scale={escala} dispose={null}>
-      <primitive object={personaje.escena} />
+      <group position={[0, -ajustePies, 0]}>
+        <primitive object={personaje.escena} />
+      </group>
     </group>
   );
 }

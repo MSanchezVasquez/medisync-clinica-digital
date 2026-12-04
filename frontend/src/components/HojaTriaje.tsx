@@ -91,6 +91,7 @@ type Props = {
   avisoVoz: string;
   onDictar: () => void;
   onBuscar: () => void;
+  onDni: (dni: string) => void;
   onRecibir: () => void;
   onSiguiente: () => void;
   onEvaluar: () => void;
@@ -144,7 +145,7 @@ export function HojaTriaje({ consulta, dispatch, ocupado, voz, avisoVoz, ...acci
               inputMode="numeric"
               maxLength={8}
               value={consulta.dni}
-              onChange={(e) => dispatch({ tipo: 'dni', dni: e.target.value })}
+              onChange={(e) => acciones.onDni(e.target.value)}
               autoComplete="off"
               disabled={ocupado}
             />

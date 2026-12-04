@@ -71,6 +71,8 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
   const [camaraLibre, setCamaraLibre] = useState(false);
   const solicitud = useRef<AbortController | null>(null);
   const ajustarHistoria = useRef(false);
+  const indiceHistorial = useRef<number | undefined>(undefined);
+  const retrocesoNavegador = useRef(false);
   const voz = useDictadoTriaje();
   const sonido = useSonidoTriaje(consulta, pausado);
   const estacion = consulta.etapa === 'entrevista' ? consulta.sesionSensor : undefined;
@@ -95,24 +97,32 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
   const sinGuardar = indice < etapas.indexOf('derivacion') && Boolean(dni || sintomas || resultado);
   const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) => {
     if (nextLocation.pathname !== currentLocation.pathname) return sinGuardar;
-    return (
-      historyAction === 'POP' &&
-      (nextLocation.search !== currentLocation.search ||
-        nextLocation.state !== currentLocation.state)
-    );
+    if (historyAction !== 'POP') return false;
+    const siguiente = window.history.state?.idx;
+    retrocesoNavegador.current =
+      typeof siguiente === 'number' &&
+      indiceHistorial.current !== undefined &&
+      siguiente < indiceHistorial.current;
+    return nextLocation.search !== currentLocation.search || retrocesoNavegador.current;
   });
   useEffect(() => {
+    indiceHistorial.current = window.history.state?.idx;
+  }, [location.key]);
+  useEffect(() => {
     if (blocker.state !== 'unblocked') return;
-    if (new URLSearchParams(location.search).get('etapa') === pagina) {
+    const anterior = new URLSearchParams(location.search);
+    const parametros = new URLSearchParams({ etapa: pagina });
+    if (anterior.get('debug') === 'colisiones') parametros.set('debug', 'colisiones');
+    const search = '?' + parametros.toString();
+    if (location.search === search) {
       ajustarHistoria.current = false;
       return;
     }
-    const parametros = new URLSearchParams(location.search);
-    const reemplazar = ajustarHistoria.current || !parametros.has('etapa');
-    parametros.set('etapa', pagina);
+    const reemplazar =
+      ajustarHistoria.current || !anterior.has('etapa') || anterior.get('etapa') === pagina;
     ajustarHistoria.current = false;
     void navigate(
-      { pathname: '/triaje', search: '?' + parametros.toString() },
+      { pathname: '/triaje', search },
       {
         replace: reemplazar,
         state: location.state,
@@ -195,11 +205,14 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
     }
   }
 
-  function consultar() {
+  function consultar(valor = dni) {
     void operacion(
       async (signal) => {
-        const ficha = await identificar(dni, signal);
-        if (!signal.aborted) dispatch({ tipo: 'ficha', ficha });
+        const ficha = await identificar(valor, signal);
+        if (!signal.aborted) {
+          dispatch({ tipo: 'ficha', ficha });
+          dispatch({ tipo: 'errorDni', mensaje: '' });
+        }
       },
       (error) => dispatch({ tipo: 'errorDni', mensaje: mensaje(error) })
     );
@@ -255,7 +268,12 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
     }
     const destino = paginaDeUrl(blocker.location.search);
     const anterior = etapas.indexOf(destino);
-    if (anterior === indice || (anterior < indice && restaurar(destino))) blocker.proceed();
+    const paso = retrocesoNavegador.current && indice > 0 ? etapas[indice - 1] : destino;
+    if (
+      (anterior === indice && paso === pagina) ||
+      (etapas.indexOf(paso) < indice && restaurar(paso))
+    )
+      blocker.proceed();
     else blocker.reset();
   });
   useEffect(() => {
@@ -340,7 +358,12 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
         ocupado={ocupado}
         voz={voz.voz}
         avisoVoz={voz.aviso}
-        onBuscar={consultar}
+        onBuscar={() => consultar()}
+        onDni={(valor) => {
+          const limpio = valor.replace(/\D/g, '').slice(0, 8);
+          dispatch({ tipo: 'dni', dni: limpio });
+          if (/^\d{8}$/.test(limpio)) consultar(limpio);
+        }}
         onAtras={indice > 0 ? () => restaurar(etapas[indice - 1]) : undefined}
         onRepetir={etapa !== 'espera' ? () => restaurar(pagina, true) : undefined}
         onRecibir={() =>

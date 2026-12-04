@@ -1,11 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  alturaPersonaje,
+  escalaPersonaje,
   escenaEn,
   enCamilla,
   limitarCamara,
   obstaculos,
   penetracion,
+  placaTallimetro,
   puertas,
 } from '../src/components/uci/navegacionTriaje.ts';
 import { plazos, consultaNueva, reductorConsulta } from '../src/services/triajeEstado.ts';
@@ -95,4 +98,20 @@ test('cámara libre se detiene ante mobiliario y límites de la sala', () => {
   const tope = limitarCamara(origen, [-3.42, 0.65, -0.31], 0, 0);
   assert.deepEqual(tope, origen);
   assert.equal(limitarCamara([0, 2, 5], [0, 2, 12], 0, 0)[2], 6.05);
+});
+
+test('la placa del tallímetro se detiene encima del avatar a distintas alturas', () => {
+  for (const altura of [155, 170, 188, 215]) {
+    for (let t = 0; t <= 3960; t += 16) {
+      const escena = escenaEn({ etapa: 'antropometria', medir: true, transcurrido: t });
+      const placa = placaTallimetro(t / 1000, altura);
+      const penetrada = penetracion(
+        escena.paciente.posicion,
+        placa,
+        0.25,
+        alturaPersonaje * escalaPersonaje(altura)
+      );
+      assert.ok(penetrada <= 0.02, altura + ' cm · ' + t + ' ms · ' + penetrada + ' m');
+    }
+  }
 });

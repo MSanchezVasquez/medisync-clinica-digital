@@ -18,7 +18,7 @@ const vistas: Record<Etapa, Vista> = {
   fin: { posicion: [4.54, 2.65, 5.45], mirar: [3.78, 1.14, -0.8], fov: 44 },
 };
 const vistasDestino: Record<Urgencia, Vista> = {
-  ALTA: { posicion: [5.06, 2.68, 4.05], mirar: [5.58, 1.03, -0.7], fov: 46 },
+  ALTA: { posicion: [5.7, 3.1, 5.82], mirar: [5.58, 0.98, -0.7], fov: 52 },
   MEDIA: { posicion: [3.2, 2.48, 2.88], mirar: [4.34, 1.2, -2.08], fov: 43 },
   BAJA: { posicion: [-1.86, 2.42, 4.2], mirar: [-4.52, 1.02, -2.26], fov: 45 },
   NULA: { posicion: [-3.22, 2.62, 4.1], mirar: [-6.0, 1.09, -0.43], fov: 44 },
@@ -162,7 +162,15 @@ export function CamaraTriaje({
           )
         );
     if (curva.current) camera.position.copy(curva.current.getPoint(avance, temporal.current));
-    mirada.current.copy(origenMirada.current).lerp(temporal.current.set(...vista.mirar), avance);
+    temporal.current.set(...vista.mirar);
+    if (etapa === 'derivacion' && !reducido) {
+      const { camilla, paciente } = escenaEn(consulta);
+      const objetivo = camilla?.posicion ?? paciente?.posicion;
+      if (objetivo) temporal.current.set(objetivo[0], 0.94, objetivo[2]);
+    }
+    mirada.current
+      .copy(origenMirada.current)
+      .lerp(temporal.current, etapa === 'derivacion' ? Math.max(0.72, avance) : avance);
     camera.lookAt(mirada.current);
     const fov = MathUtils.lerp(desdeFov.current, vista.fov + aumento, avance);
     if (Math.abs(camara.fov - fov) > 0.05) {

@@ -26,10 +26,12 @@ function AjustarCalidad({
   calidad,
   limite,
   cambiar,
+  software,
 }: {
   calidad: Calidad;
   limite: Calidad;
   cambiar: (calidad: Calidad) => void;
+  software: boolean;
 }) {
   const muestra = useRef({ cuadros: 0, segundos: 0, calentamiento: 0, lentas: 0, buenas: 0 });
   useFrame((_, delta) => {
@@ -41,8 +43,8 @@ function AjustarCalidad({
     actual.segundos += delta;
     if (actual.segundos < 0.9) return;
     const fps = actual.cuadros / actual.segundos;
-    actual.lentas = fps < (calidad === 'completa' ? 38 : 15) ? actual.lentas + 1 : 0;
-    actual.buenas = fps >= 50 ? actual.buenas + 1 : 0;
+    actual.lentas = fps < (calidad === 'completa' ? 38 : software ? 9 : 15) ? actual.lentas + 1 : 0;
+    actual.buenas = fps >= (software ? 13 : 50) ? actual.buenas + 1 : 0;
     actual.cuadros = 0;
     actual.segundos = 0;
     if (actual.lentas >= 3 || actual.buenas >= 6) {
@@ -54,6 +56,15 @@ function AjustarCalidad({
       actual.buenas = 0;
     }
   });
+  return null;
+}
+
+function CadenciaLimitada() {
+  const redibujar = useThree((estado) => estado.invalidate);
+  useEffect(() => {
+    const timer = window.setInterval(() => redibujar(), 65);
+    return () => window.clearInterval(timer);
+  }, [redibujar]);
   return null;
 }
 
@@ -104,9 +115,11 @@ export default function EstacionTriaje3D({
   const [movil] = useState(() => window.matchMedia('(pointer: coarse)').matches);
   const [limite, setLimite] = useState<Calidad>(movil ? 'básica' : 'completa');
   const [calidad, setCalidad] = useState<Calidad>(limite);
+  const [software, setSoftware] = useState(false);
   const dprBase = Math.min(window.devicePixelRatio || 1, 2);
   const dpr = calidad === 'crítica' ? Math.min(dprBase, 1.25) : dprBase;
   const alta = calidad === 'completa';
+  const limitarCuadros = software || calidad === 'crítica';
   const [cargada, setCargada] = useState(false);
   const [compatible, setCompatible] = useState(true);
   const alternativa = (
@@ -138,6 +151,7 @@ export default function EstacionTriaje3D({
             antialias: true,
           }}
           dpr={dpr}
+          frameloop={limitarCuadros ? 'demand' : 'always'}
           camera={{ position: [0.2, 3.6, 6.05], fov: 58, near: 0.1, far: 60 }}
           onCreated={({ camera, gl }) => {
             camera.lookAt(0, 1.04, -1.2);
@@ -150,12 +164,19 @@ export default function EstacionTriaje3D({
             ) {
               setLimite('básica');
               setCalidad('básica');
+              setSoftware(true);
             }
           }}
           fallback={alternativa}
         >
           <AjustarLienzo dpr={dpr} />
-          <AjustarCalidad calidad={calidad} limite={limite} cambiar={setCalidad} />
+          <AjustarCalidad
+            calidad={calidad}
+            limite={limite}
+            cambiar={setCalidad}
+            software={software}
+          />
+          {limitarCuadros && <CadenciaLimitada />}
           <SalaClinica altaCalidad={alta} />
           {depurar && <MarcadoresSala consulta={consulta} />}
           <CamaraTriaje consulta={consulta} libre={camaraLibre} reducido={reducido} />

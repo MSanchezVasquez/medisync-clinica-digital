@@ -1,13 +1,13 @@
 # MediSync Perú - Sistema de Triaje & Telemetría UCI 🚀
 
-> **Plataforma médica de grado clínico** para la automatización de triajes hospitalarios, procesamiento asistido por Inteligencia Artificial, monitoreo IoT de constante vital biométrica y bots RPA de extracción masiva de reportes.
+> **Plataforma de apoyo al triaje** para la automatización de triajes hospitalarios, procesamiento asistido por Inteligencia Artificial, monitoreo IoT de constante vital biométrica y bots RPA de extracción masiva de reportes.
 
 ---
 
 ## 🛠️ Tecnologías y Arquitectura
 
 ### **Frontend & UI**
-* **React 18** con **TypeScript** y **Vite**
+* **React 19** con **TypeScript** y **Vite**
 * **Tailwind CSS** + **Framer Motion** (Micro-interacciones y UI en modo oscuro/claro)
 * **Sonner** (Notificaciones flotantes en tiempo real)
 
@@ -105,29 +105,30 @@ streamlit run streamlit/app.py
 
 ---
 
-### 4. UCI virtual (TA5)
+### 4. Sala de triaje y UCI virtual
 
-Para seguir el recorrido completo, entra a **Triaje → Practicar con un caso ficticio**. Usa uno de los DNI de práctica, recibe al paciente y escribe sus síntomas. La ficha, el peso, la talla y los signos vitales se completan automáticamente. **Evaluar triaje** usa Gemini si está configurado. Sin Gemini, los síntomas de ejemplo de cada paciente permiten ejecutar una evaluación de demostración. La **Cama 5** parte de las mismas mediciones de ingreso.
+En Inicio, abre **Nueva consulta**. La sala se divide en siete páginas. Identifica al paciente por DNI, completa su edad y, si el proveedor de identidad no devuelve el nombre, escríbelo en la ficha. Registra peso y talla antes de la entrevista. La evaluación requiere síntomas confirmados y temperatura, SpO₂ y pulso capturados.
 
-Desde **Monitoreo IoT → Entrar a la UCI virtual**, puedes recorrer la sala, consultar el emulador IoT de la **Cama 4** y practicar la pérdida y recuperación de señal en la **Cama 5**. La vista ofrece un modo inmersivo con un visor WebXR compatible.
+La estación **DISP-TRIAJE-01** toma una sesión exclusiva al abrir Entrevista. El equipo de medición publica una lectura para esa sesión con el encabezado Authorization Bearer configurado en IOT_TRIAJE_TOKEN. Pasado el tiempo de espera, se habilita el ingreso manual. El JWT de la sesión y el token del equipo son distintos.
 
-Para enviar lecturas a la Cama 4, ejecuta el simulador desde PowerShell con el backend local disponible en el puerto 3000. El ejercicio de la Cama 5 genera sus propias lecturas en el navegador.
+El puente Node de la estación admite IOT_TRIAJE_INPUT, la ruta a un archivo JSON que debe actualizar el dispositivo con frecuenciaCardiaca, temperatura, spo2 y timestamp ISO 8601. El puente solo reenvía capturas posteriores al inicio de la sesión.
 
-```powershell
+~~~powershell
 $env:IOT_API_URL = 'http://localhost:3000/api/sensores'
+$env:IOT_TRIAJE_INPUT = 'C:\ruta\lectura-estacion.json'
 node iot-device/iot-simulador.js
-```
+~~~
 
-Sin `IOT_API_URL`, el simulador usa su destino desplegado. Para preparar la evidencia, consulta el [avance de la memoria técnica U5](docs/ta5-uci-virtual.md).
+El emulador de **Cama 4** sigue enviando telemetría al mismo endpoint. En **Cama 5**, el caso de triaje conserva los valores y las horas de captura al cortar y recuperar la señal. Una vez derivado el paciente, puedes abrir la UCI desde el historial.
 
 ## 🧪 Pruebas de Automatización e Integración
 
-1. **Monitoreo IoT:** Inicia el emulador IoT y abre `http://localhost:5173/dashboard`. Verás cómo los valores de *Pulso Cardíaco, Temperatura y SpO2* se actualizan dinámicamente cada 5 segundos.
+1. **Monitoreo IoT:** Inicia el emulador y abre el monitor de Cama 4 en la UCI virtual. Pulso, temperatura y SpO₂ se actualizan con cada lectura.
 2. **Flujo de Triaje IA:** Envía un caso sintomático desde el frontend o mediante el flujo automatizado de correo en **Make.com** para recibir la clasificación de urgencia.
 3. **Extracción RPA:** Ejecuta el comando `npx tsx rpa-bot/bot_reporte.ts` para presenciar la automatización del navegador completando credenciales y descargando informes clínicos.
 
 ---
-# Configuración de Gemini
+## Configuración de Gemini
 
 Copia backend/.env.example a backend/.env y configura GEMINI_API_KEY en el archivo local. GEMINI_MODEL permite elegir el modelo disponible para tu proyecto y AI_TIMEOUT_MS controla el tiempo máximo de espera. Las variables del proceso tienen prioridad sobre el archivo local.
 

@@ -21,13 +21,13 @@ export const anclas = {
   balanza: [-0.57, 0.147, 0.54],
   tallimetro: [-0.1, 1.72, 0.26],
   pieSilla: [1.54, 0, 1.08],
-  asiento: [1.54, -0.36, 0.5],
+  asiento: [1.54, -0.26, 0.5],
   respaldo: [1.54, 0.97, 0.01],
   enfermera: [2.81, 0, 0.63],
   colchon: [0, 0.59, 0.84],
   emergencia: [6.47, 0, -3.72],
   observacion: [4.43, 0, -3.71],
-  consulta: [-5.53, -0.425, -2.88],
+  consulta: [-5.53, -0.333, -2.88],
   salida: [-7.15, 0, 3.55],
 } satisfies Record<string, Punto>;
 export const destinos: Record<Urgencia, Punto> = {
@@ -43,8 +43,8 @@ export const obstaculos: Caja[] = [
   { nombre: 'muro de fondo', centro: [0, 1.75, -5.1], tamaño: [17, 3.5, 0.18] },
   { nombre: 'mostrador', centro: [-3.42, 0.375, -0.76], tamaño: [2.45, 0.75, 0.99] },
   { nombre: 'balanza', centro: [-0.56, 0.073, 0.55], tamaño: [0.84, 0.146, 0.84] },
-  { nombre: 'tallímetro', centro: [-0.1, 1.06, 0.26], tamaño: [0.054, 2.1, 0.065] },
-  { nombre: 'asiento de triaje', centro: [1.54, 0.48, 0.36], tamaño: [0.74, 0.22, 0.75] },
+  { nombre: 'tallímetro', centro: [-0.1, 1.185, 0.26], tamaño: [0.054, 2.37, 0.065] },
+  { nombre: 'asiento de triaje', centro: [1.54, 0.415, 0.36], tamaño: [0.74, 0.11, 0.75] },
   { nombre: 'respaldo de triaje', centro: anclas.respaldo, tamaño: [0.74, 0.88, 0.15] },
   { nombre: 'carro de equipos', centro: [2.62, 0.414, -0.6], tamaño: [0.88, 0.828, 0.69] },
   { nombre: 'mesa de evaluación', centro: [3.42, 0.46, -1.12], tamaño: [0.65, 0.92, 0.48] },
@@ -53,7 +53,7 @@ export const obstaculos: Caja[] = [
   { nombre: 'jamba oeste de emergencia', centro: [5.38, 1.05, -4.73], tamaño: [0.14, 2.1, 0.18] },
   { nombre: 'jamba este de emergencia', centro: [7.55, 1.05, -4.73], tamaño: [0.14, 2.1, 0.18] },
   ...sillasEspera.flatMap((x, n): Caja[] => [
-    { nombre: 'asiento ' + n, centro: [x, 0.26, -2.92], tamaño: [0.67, 0.51, 0.68] },
+    { nombre: 'asiento ' + n, centro: [x, 0.22, -2.92], tamaño: [0.67, 0.445, 0.68] },
     { nombre: 'respaldo ' + n, centro: [x, 0.76, -3.25], tamaño: [0.67, 0.65, 0.09] },
   ]),
 ];
@@ -81,6 +81,21 @@ salidaCamilla.push(anclas.emergencia);
 export const recorridos = { ...rutas, ALTA: salidaCamilla };
 const limitar = (x: number) => Math.max(0, Math.min(1, x));
 const suave = (x: number) => limitar(x) ** 2 * (3 - 2 * limitar(x));
+export const alturaPersonaje = 1.802;
+export const ajustePies = 0.045;
+export function escalaPersonaje(altura = 170) {
+  return Math.max(0.86, Math.min(1.1, altura / (alturaPersonaje * 100)));
+}
+export function placaTallimetro(t: number, altura?: number): Caja {
+  const base = anclas.balanza[1] + alturaPersonaje * escalaPersonaje(altura);
+  const final = base + 0.019;
+  const inicio = Math.max(2.27, final + 0.2);
+  return {
+    nombre: 'placa del tallímetro',
+    centro: [-0.38, inicio + (final - inicio) * suave((t - 2.4) / 1.5), 0.54],
+    tamaño: [0.74, 0.032, 0.24],
+  };
+}
 const distancia = (a: Punto, b: Punto) => Math.hypot(b[0] - a[0], b[2] - a[2]);
 function interpolar(a: Punto, b: Punto, t: number): Punto {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -137,16 +152,22 @@ export function enCamilla(posicion: Punto, giro: number, z: number, y = 0, x = 0
 }
 
 export function escenaEn(
-  consulta: Pick<Consulta, 'etapa' | 'transcurrido' | 'medir' | 'resultado'>,
+  consulta: Pick<Consulta, 'etapa' | 'transcurrido' | 'medir' | 'resultado' | 'escenaRestaurada'>,
   reducido = false
 ) {
   const { etapa, medir, resultado } = consulta;
   const real = consulta.transcurrido / 1000;
-  const t = reducido || etapa === 'fin' ? 99 : real;
+  const restaurada = consulta.escenaRestaurada?.actores.paciente;
+  const t =
+    reducido || etapa === 'fin'
+      ? 99
+      : etapa === 'entrevista' && restaurada === 'silla'
+        ? Math.max(real, 2.8)
+        : real;
   const personas = sillasEspera.flatMap((x, i) =>
     i === 2
       ? []
-      : [actor('espera ' + i, [x, -0.425, -2.88], 0, 'sentado', 0.9 + i * 0.08, ['asiento ' + i])]
+      : [actor('espera ' + i, [x, -0.333, -2.88], 0, 'sentado', 0.9 + i * 0.08, ['asiento ' + i])]
   );
   let enfermera = ['espera', 'llegada', 'identificacion'].includes(etapa)
     ? actor('enfermera', anclas.enfermeria, 0)

@@ -4,7 +4,16 @@ import { MathUtils, type Mesh } from 'three';
 import { faseSensor, valorSensor, type Consulta, type Urgencia } from '../../services/triajeEstado';
 import { Caja, Rotulo } from './EntornoTriaje';
 import { PersonajeTriaje } from './PersonajeTriaje';
-import { anclas, destinos, escenaEn, obstaculos, puertas, type Punto } from './navegacionTriaje';
+import {
+  anclas,
+  destinos,
+  escalaPersonaje,
+  escenaEn,
+  obstaculos,
+  placaTallimetro,
+  puertas,
+  type Punto,
+} from './navegacionTriaje';
 
 const colores: Record<Urgencia, string> = {
   ALTA: '#ed5d5e',
@@ -14,7 +23,11 @@ const colores: Record<Urgencia, string> = {
 };
 function transicion(a: Punto, b: Punto, t: number): Punto {
   const avance = MathUtils.smoothstep(t, 0, 1);
-  return [MathUtils.lerp(a[0], b[0], avance), MathUtils.lerp(a[1], b[1], avance), MathUtils.lerp(a[2], b[2], avance)];
+  return [
+    MathUtils.lerp(a[0], b[0], avance),
+    MathUtils.lerp(a[1], b[1], avance),
+    MathUtils.lerp(a[2], b[2], avance),
+  ];
 }
 
 function Camilla({ pos, giro }: { pos: Punto; giro: number }) {
@@ -92,7 +105,8 @@ export function CoreografiaTriaje({
   const cama = perspectiva.camilla;
   const camillero = perspectiva.camillero;
   const pacientePos = avatar?.posicion ?? anclas.asiento;
-  const escala = MathUtils.clamp((paciente.altura ?? 170) / 173, 0.88, 1.12);
+  const escala = escalaPersonaje(paciente.altura);
+  const placa = placaTallimetro(reducido ? 4 : t, paciente.altura);
   const contando = entrevista && voz && avatar?.gesto === 'sentado';
   const temp = faseSensor(consulta, 'temperatura');
   const oxi = faseSensor(consulta, 'spo2');
@@ -137,6 +151,9 @@ export function CoreografiaTriaje({
         pausa={pausa}
         ritmo={enfermera.ritmo * ritmo}
         uniforme="#267d77"
+        negar={Boolean(
+          (evaluar && consulta.errorEvaluacion) || (identificacion && consulta.errorDni)
+        )}
       />
       {perspectiva.personas.map((persona, i) => (
         <PersonajeTriaje
@@ -210,12 +227,7 @@ export function CoreografiaTriaje({
             tamano={[0.72, 0.042, 0.72]}
             color="#9cb5b6"
           />
-          <Caja
-            posicion={[-0.34, MathUtils.lerp(2.05, 1.71 * escala, Math.min(1, t / 3.8)), 0.55]}
-            tamano={[0.5, 0.034, 0.21]}
-            color="#557682"
-            metal={0.35}
-          />
+          <Caja posicion={placa.centro} tamano={placa.tamaño} color="#557682" metal={0.35} />
           {paciente.peso !== undefined && (
             <Rotulo
               titulo={
@@ -224,7 +236,7 @@ export function CoreografiaTriaje({
                 ) + ' kg'
               }
               detalle="Balanza"
-              posicion={[-0.03, 1.64, 0.44]}
+              posicion={[0.23, 1.38, 0.49]}
               ancho={0.66}
             />
           )}

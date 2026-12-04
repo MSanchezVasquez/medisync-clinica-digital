@@ -1,7 +1,15 @@
 import { useMemo } from 'react';
 import { BufferGeometry, Vector3 } from 'three';
 import type { Consulta } from '../../services/triajeEstado';
-import { anclas, escenaEn, obstaculos, puertas, recorridos, type Punto } from './navegacionTriaje';
+import {
+  anclas,
+  escenaEn,
+  obstaculos,
+  placaTallimetro,
+  puertas,
+  recorridos,
+  type Punto,
+} from './navegacionTriaje';
 
 function Guía({ puntos }: { puntos: Punto[] }) {
   const segmentos = useMemo(() => puntos.slice(1).flatMap((p, i) => [puntos[i], p]), [puntos]);
@@ -21,12 +29,16 @@ function Guía({ puntos }: { puntos: Punto[] }) {
 
 export function MarcadoresSala({ consulta }: { consulta: Consulta }) {
   const escena = escenaEn(consulta);
+  const placa =
+    consulta.etapa === 'antropometria' && consulta.medir
+      ? [placaTallimetro(consulta.transcurrido / 1000, consulta.paciente.altura)]
+      : [];
   const actores = [escena.paciente, escena.enfermera, escena.camillero, ...escena.personas].filter(
     (actor) => !!actor
   );
   return (
     <group name="Diagnóstico de colisiones">
-      {[...obstaculos, ...puertas(escena.entrada, escena.emergencia)].map((caja) => (
+      {[...obstaculos, ...puertas(escena.entrada, escena.emergencia), ...placa].map((caja) => (
         <mesh position={caja.centro} key={caja.nombre} name={caja.nombre}>
           <boxGeometry args={caja.tamaño} />
           <meshBasicMaterial

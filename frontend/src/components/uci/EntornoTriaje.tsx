@@ -141,7 +141,8 @@ export function MonitorTriaje({ consulta, pausa }: { consulta: Consulta; pausa: 
   useFrame(({ clock }) => {
     if (!fuentesListas.current) return;
     const tiempo = pausa ? consulta.transcurrido / 1000 : clock.elapsedTime;
-    const cuadro = Math.round(tiempo * 18);
+    const pulso = valorSensor(consulta, 'frecuenciaCardiaca');
+    const cuadro = consulta.etapa === 'entrevista' && pulso ? Math.round(tiempo * 13) : 0;
     if (cuadro === anterior.current && ultimas.current === consulta.lecturas) return;
     anterior.current = cuadro;
     ultimas.current = consulta.lecturas;
@@ -155,7 +156,6 @@ export function MonitorTriaje({ consulta, pausa }: { consulta: Consulta; pausa: 
     ctx.fillStyle = '#dcfffa';
     ctx.font = 'bold 38px sans-serif';
     ctx.fillText('MONITOR DE TRIAJE', 32, 57);
-    const pulso = valorSensor(consulta, 'frecuenciaCardiaca');
     for (let i = 0; i < 3; i++) {
       const sensor = listaSensores[i];
       const valor = valorSensor(consulta, sensor);
@@ -298,11 +298,11 @@ export function SalaClinica({ altaCalidad }: { altaCalidad: boolean }) {
       <Rotulo titulo="Salida" posicion={[-7.17, 2.27, 2.69]} ancho={1.12} color="#236052" />
       {[-7.09, -6.31, -5.53, -4.75].map((x) => (
         <group key={x}>
-          <Caja posicion={[x, 0.46, -2.92]} tamano={[0.67, 0.105, 0.68]} color="#447c85" />
+          <Caja posicion={[x, 0.39, -2.92]} tamano={[0.67, 0.105, 0.68]} color="#447c85" />
           <Caja posicion={[x, 0.76, -3.25]} tamano={[0.67, 0.65, 0.09]} color="#548d91" />
           <Caja
-            posicion={[x, 0.22, -2.93]}
-            tamano={[0.52, 0.4, 0.09]}
+            posicion={[x, 0.18, -2.93]}
+            tamano={[0.52, 0.33, 0.09]}
             color="#607883"
             metal={0.4}
           />
@@ -316,15 +316,20 @@ export function SalaClinica({ altaCalidad }: { altaCalidad: boolean }) {
       />
       <Caja posicion={[-0.57, 0.132, 0.53]} tamano={[0.76, 0.029, 0.75]} color="#a4baba" />
       <Caja
-        posicion={[-0.1, 1.06, 0.26]}
-        tamano={[0.054, 2.1, 0.065]}
+        posicion={[-0.1, 1.185, 0.26]}
+        tamano={[0.054, 2.37, 0.065]}
         color="#71919c"
         metal={0.5}
       />
       <Caja posicion={[-0.1, 1.61, 0.26]} tamano={[0.39, 0.19, 0.09]} color="#254653" />
-      <Caja posicion={[1.54, 0.52, 0.36]} tamano={[0.74, 0.14, 0.75]} color="#477a86" />
+      <Caja posicion={[1.54, 0.415, 0.36]} tamano={[0.74, 0.11, 0.75]} color="#477a86" />
       <Caja posicion={[1.54, 0.97, 0.01]} tamano={[0.74, 0.88, 0.15]} color="#527d89" />
-      <Caja posicion={[1.54, 0.25, 0.33]} tamano={[0.53, 0.5, 0.12]} color="#637f89" metal={0.42} />
+      <Caja
+        posicion={[1.54, 0.18, 0.33]}
+        tamano={[0.53, 0.36, 0.12]}
+        color="#637f89"
+        metal={0.42}
+      />
       <Caja posicion={[2.62, 0.77, -0.6]} tamano={[0.88, 0.12, 0.69]} color="#e7f3ef" />
       <Caja posicion={[2.62, 0.3, -0.6]} tamano={[0.76, 0.64, 0.54]} color="#6b9ca1" />
       <Caja posicion={[2.63, 0.31, -0.305]} tamano={[0.31, 0.05, 0.072]} color="#3c606a" />
