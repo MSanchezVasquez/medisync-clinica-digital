@@ -7,6 +7,7 @@ import usuarioRoutes from './routes/usuario.routes.js';
 import dniRoutes from './routes/dni.routes.js';
 import iaRoutes from './routes/ia.routes.js';
 import sensorRoutes from './routes/sensor.routes.js';
+import uciRoutes from './routes/uci.routes.js';
 import whatsappRoutes from './routes/whatsapp.routes.js';
 
 import { estadoIa } from './controllers/ia.controller.js';
@@ -26,6 +27,7 @@ app.use('/api/ia', iaRoutes);
 app.use('/api/estado-ia', iaRoutes);
 app.use('/api/triaje', iaRoutes);
 app.use('/api/sensores', sensorRoutes);
+app.use('/api/uci', uciRoutes);
 app.use('/api/webhook/whatsapp', whatsappRoutes);
 
 export default app;
