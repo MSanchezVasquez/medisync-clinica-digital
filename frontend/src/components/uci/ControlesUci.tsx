@@ -134,7 +134,7 @@ export function ControlesUci({
         destino.current.set(punto[0] + 1.42, 2.76, Math.min(5.2, punto[2] + 2.45));
         foco.current.set(punto[0], 1.04, punto[2]);
       }
-      const avance = suave || primera.current ? 1 : 1 - Math.exp(-Math.min(delta, 0.06) * 5);
+      const avance = suave || primera.current ? 1 : 1 - Math.exp(-Math.min(delta, 0.35) * 6.7);
       camera.position.lerp(destino.current, avance);
       matriz.current.lookAt(camera.position, foco.current, camera.up);
       giro.current.setFromRotationMatrix(matriz.current);

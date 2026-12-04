@@ -96,11 +96,12 @@ export function useRemedicionUci(
     return () => window.clearTimeout(timer);
   }, [activaId, solicitadaEn, solicitadaPorId, ingresoId]);
 
+  const animando = fase !== 'LISTO' || !!activaId;
   useEffect(() => {
-    if (!sesionId) return;
+    if (!sesionId || !animando) return;
     const timer = window.setInterval(() => setAhora(Date.now()), 140);
     return () => window.clearInterval(timer);
-  }, [sesionId]);
+  }, [sesionId, animando]);
 
   async function solicitar() {
     if (!ingreso || pendiente || fase !== 'LISTO') return;

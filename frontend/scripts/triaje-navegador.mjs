@@ -303,14 +303,18 @@ async function regresiones() {
     assert.match((await informe).suggestedFilename(), /\.pdf$/i);
     await boton(pag, 'Continuar en la UCI').click();
     await pag.waitForURL('**/uci-virtual?triaje=' + guardada.idGuardado);
-    await boton(pag, 'Cortar señal').click();
+    await pag.getByRole('heading', { name: 'Cola de ingreso', exact: true }).waitFor();
+    await pag
+      .locator('.uci-cola [data-destacado=true]')
+      .getByText('Paciente de control QA')
+      .waitFor();
     await pag.reload();
-    await pag.getByText('Sin señal del sensor', { exact: true }).waitFor();
-    const monitor = pag.getByRole('region', { name: 'Monitor de la Cama 5' });
-    assert.match(await monitor.innerText(), /77 bpm/);
-    await boton(pag, 'Reconectar sensor').click();
-    await pag.getByText('Señal recuperada', { exact: true }).waitFor();
-    assert.match(await monitor.innerText(), /77 bpm/);
+    await pag
+      .locator('.uci-cola [data-destacado=true]')
+      .getByText('Paciente de control QA')
+      .waitFor();
+    assert.equal(await boton(pag, 'Cortar señal').count(), 0);
+    assert.equal(await boton(pag, 'Ingresar a cama').count(), 0);
     await pag.getByRole('link', { name: '← Volver al triaje' }).click();
     await etapa(pag, 'Derivación');
     await boton(pag, 'Atrás').click();
@@ -366,24 +370,11 @@ async function regresiones() {
     await pag
       .getByText('La evaluación anterior sigue en el historial.')
       .waitFor({ state: 'hidden' });
-    await apiJson('/sensores', {
-      method: 'POST',
-      body: JSON.stringify({
-        dispositivoId: 'DISP-UCI-04',
-        paciente: 'QA',
-        frecuenciaCardiaca: 79,
-        temperatura: 36.8,
-        spo2: 97,
-      }),
-    });
-    await pag.goto(web + '/uci-virtual');
-    await boton(pag, 'Abrir monitor').click();
-    await pag.getByText('Telemetría activa', { exact: true }).waitFor();
     casos.push({
       controles: [
         'PDF',
-        'Cama 4',
-        'Cama 5 y recarga',
+        'Cola de UCI',
+        'Recarga de la cola',
         'BACK',
         'edición',
         'eliminación',

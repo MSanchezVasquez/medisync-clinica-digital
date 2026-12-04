@@ -1,6 +1,7 @@
-import { Suspense, useRef } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { NeutralToneMapping, PCFShadowMap } from 'three';
+import { MathUtils, NeutralToneMapping, PCFShadowMap, type Group } from 'three';
+import { createXRStore, useXRSessionModeSupported, XR, XROrigin } from '@react-three/xr';
 import type { CamaUci } from '../../services/uciApi';
 import { tiemposUci } from '../../services/remedicionUci';
 import { useAnimatedTraslado } from '../../hooks/useAnimatedTraslado';
@@ -17,6 +18,7 @@ import {
   posicionPuesto,
   recorrerUci,
   rutaEnfermeria,
+  rutaRondaUci,
   tiemposTraslado,
   type PuntoUci,
 } from './navegacionUci';
@@ -112,6 +114,15 @@ function Enfermeria({
 }
 
 function PersonalFondo({ suave }: { suave: boolean }) {
+  const ronda = useRef<Group>(null);
+  useFrame(({ clock }, delta) => {
+    if (!ronda.current || suave) return;
+    const { posicion, giro } = recorrerUci(rutaRondaUci, (clock.elapsedTime % 5.1) / 5.1);
+    ronda.current.position.set(...posicion);
+    const diferencia =
+      MathUtils.euclideanModulo(giro - ronda.current.rotation.y + Math.PI, 2 * Math.PI) - Math.PI;
+    ronda.current.rotation.y += diferencia * Math.min(1, delta * 10);
+  });
   return (
     <>
       <PersonajeTriaje
@@ -123,20 +134,31 @@ function PersonalFondo({ suave }: { suave: boolean }) {
         pausa={suave}
         manos={[0.96, 0.39]}
       />
-      <PersonajeTriaje
-        posicion={[7.61, 0, 3.68]}
-        giro={0.25}
-        escala={0.89}
-        uniforme="#3d7d70"
-        gesto="idle_respirando"
-        fase={2}
-        pausa={suave}
-      />
+      <group ref={ronda} position={rutaRondaUci[0]}>
+        <PersonajeTriaje
+          posicion={[0, 0, 0]}
+          escala={0.89}
+          uniforme="#3d7d70"
+          gesto={suave ? 'idle_respirando' : 'caminar'}
+          ritmo={0.76}
+          pausa={suave}
+        />
+      </group>
     </>
   );
 }
 
-function SalaEscena({ camas, numero, vista, suave, traslado, medicion, alElegir }: Props) {
+function SalaEscena({
+  camas,
+  numero,
+  vista,
+  suave,
+  traslado,
+  medicion,
+  alElegir,
+  alCargar,
+}: Props & { alCargar: () => void }) {
+  useEffect(alCargar, [alCargar]);
   const objetivoRef = useRef<PuntoUci>(posicionPuesto);
   const t = useAnimatedTraslado(suave ? undefined : traslado);
   const enTraslado = !!traslado && t < tiemposTraslado.fin;
@@ -243,29 +265,74 @@ type Props = {
   alElegir: (n: number) => void;
 };
 
+const visor = createXRStore({ emulate: false, enterGrantedSession: false });
+
 export function EscenaUci(props: Props) {
+  const aceptaVisor = useXRSessionModeSupported('immersive-vr');
+  const [errorVisor, setErrorVisor] = useState(false);
+  const [lista, setLista] = useState(false);
+  const alCargar = useCallback(() => setLista(true), []);
   return (
     <LimiteEscena
       alternativa={
         <p className="uci-fallback">La escena 3D no está disponible. Selecciona una cama arriba.</p>
       }
     >
-      <Canvas
-        camera={{ position: [0, 8.2, 11.6], near: 0.13, far: 41 }}
-        shadows={{ type: PCFShadowMap }}
-        gl={{
-          antialias: true,
-          toneMapping: NeutralToneMapping,
-          alpha: false,
-          powerPreference: 'high-performance',
-        }}
-        dpr={[1, 1.65]}
-        onCreated={({ camera }) => camera.lookAt(0, 0.25, -1.47)}
-      >
-        <Suspense fallback={null}>
-          <SalaEscena {...props} />
-        </Suspense>
-      </Canvas>
+      <div className="uci-canvas" data-uci-3d={lista ? 'lista' : 'cargando'}>
+        {!lista && (
+          <p className="uci-fallback" role="status">
+            Cargando sala 3D…
+          </p>
+        )}
+        <Canvas
+          camera={{ position: [0, 8.2, 11.6], near: 0.13, far: 41 }}
+          shadows={{ type: PCFShadowMap }}
+          gl={{
+            antialias: true,
+            toneMapping: NeutralToneMapping,
+            alpha: false,
+            powerPreference: 'high-performance',
+          }}
+          dpr={[1, 1.65]}
+          onCreated={({ camera }) => camera.lookAt(0, 0.25, -1.47)}
+        >
+          <Suspense fallback={null}>
+            <XR store={visor}>
+              <XROrigin position={[0, 0, 2.2]} />
+              <SalaEscena {...props} alCargar={alCargar} />
+            </XR>
+          </Suspense>
+        </Canvas>
+      </div>
+      {aceptaVisor && (
+        <button
+          type="button"
+          className="uci-visor"
+          title="Abrir en visor VR"
+          aria-label="Abrir en visor VR"
+          onClick={() => {
+            setErrorVisor(false);
+            void visor.enterVR().catch(() => setErrorVisor(true));
+          }}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="19"
+            height="19"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.65"
+            aria-hidden="true"
+          >
+            <path d="M3 7h18v10h-6l-3-3-3 3H3zM7 12h1m8 0h1" />
+          </svg>
+        </button>
+      )}
+      {errorVisor && (
+        <p className="uci-traslado" role="status">
+          No se pudo iniciar el visor.
+        </p>
+      )}
     </LimiteEscena>
   );
 }

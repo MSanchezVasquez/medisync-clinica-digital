@@ -3,7 +3,7 @@ import { faseTexto } from '../services/remedicionUci';
 import { useRemedicionUci } from '../hooks/useRemedicionUci';
 import { MedicionUciPanel } from '../components/uci/MedicionUciPanel';
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { CamaraUci } from '../components/uci/CamaraUci';
 import type {
   MedicionEscenaUci,
@@ -169,7 +169,14 @@ export default function UciVirtual() {
   return (
     <main className="uci-main">
       <div className="uci-cabecera">
-        <h1>UCI virtual</h1>
+        <div className="uci-fila">
+          <h1>UCI virtual</h1>
+          {triaje && (
+            <Link className="uci-enlace" to="/triaje">
+              ← Volver al triaje
+            </Link>
+          )}
+        </div>
         <p role="status">
           {sala
             ? sala.camas.filter((c) => c.ingreso).length + '/' + sala.capacidad + ' camas ocupadas'
@@ -224,6 +231,27 @@ export default function UciVirtual() {
                 key={p}
                 id={'uci-tab-' + i}
                 role="tab"
+                tabIndex={pestana === p ? 0 : -1}
+                onKeyDown={(e) => {
+                  const tecla = e.key;
+                  const total = pestanasUci.length;
+                  const siguiente =
+                    tecla === 'ArrowRight'
+                      ? (i + 1) % total
+                      : tecla === 'ArrowLeft'
+                        ? (i + total - 1) % total
+                        : tecla === 'Home'
+                          ? 0
+                          : tecla === 'End'
+                            ? total - 1
+                            : -1;
+                  if (siguiente < 0) return;
+                  e.preventDefault();
+                  setVista(pestanasUci[siguiente]);
+                  setIngresar(undefined);
+                  setConfirmarEgreso(false);
+                  document.getElementById('uci-tab-' + siguiente)?.focus();
+                }}
                 aria-selected={pestana === p}
                 aria-controls="uci-tab-panel"
                 onClick={() => {

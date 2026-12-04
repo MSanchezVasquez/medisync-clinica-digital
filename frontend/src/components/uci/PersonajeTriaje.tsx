@@ -163,9 +163,13 @@ export function PersonajeTriaje({
       if (torso) {
         torso.rotation.x =
           reposoUci.respaldo + (reposoUci.quieto ? 0 : Math.sin(reloj * 2.6) * 0.014);
+        torso.position.z = 0.084 * Math.sin(reposoUci.respaldo * 3);
         torso.scale.z = 1 + Math.sin(reloj * 2.6) * 0.019;
       }
-      if (cabeza) cabeza.rotation.y = Math.sin(reloj * 0.62) * 0.045;
+      if (cabeza) {
+        cabeza.rotation.y = Math.sin(reloj * 0.62) * 0.045;
+        cabeza.position.z = 0.052 * Math.sin(reposoUci.respaldo * 3);
+      }
       if (ante) ante.rotation.z = Math.sin(reloj * 0.77) * 0.045;
       if (reposoUci.quieto) animarRostro(personaje.mallas, 0, 0);
     }

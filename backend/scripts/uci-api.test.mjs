@@ -18,6 +18,7 @@ test('UCI protege escrituras, coordina camas y conserva la primera captura', { s
     return { status: r.status, datos: await r.json().catch(() => null) };
   };
   assert.equal((await request('/uci/sala')).status, 401);
+  assert.equal((await request('/uci/sala', 'GET', undefined, 'sesion-caducada')).status, 401);
   const login = await request('/auth/login', 'POST', admin);
   const adminToken = login.datos.token;
   assert.ok(adminToken);
@@ -78,11 +79,13 @@ test('UCI protege escrituras, coordina camas y conserva la primera captura', { s
     assert.equal(manual.status, 409);
     const captura = { ...signos, dispositivoId: destino.dispositivoId, ingresoId: ingresado.id, timestamp: a.datos.solicitadaEn };
     assert.equal((await request('/sensores', 'POST', captura)).status, 401);
+    const fechaFutura = new Date(Date.parse(a.datos.solicitadaEn) + 60_000).toISOString();
+    assert.equal((await request('/sensores', 'POST', { ...captura, timestamp: fechaFutura }, equipo)).status, 400);
     assert.equal((await request('/sensores', 'POST', { ...captura, dispositivoId: 'DISP-UCI-02' }, equipo)).status, 409);
     assert.equal((await request('/sensores', 'POST', captura, equipo)).status, 201);
     const obtenerDetalle = async () => (await request('/uci/ingresos/' + ingresado.id, 'GET', undefined, medico)).datos;
     assert.equal((await obtenerDetalle()).mediciones.length, 1);
-    captura.timestamp = new Date().toISOString();
+    captura.timestamp = new Date(Date.parse(a.datos.solicitadaEn) + 1).toISOString();
     assert.equal((await request('/sensores', 'POST', captura, equipo)).status, 201);
     assert.equal((await request('/sensores', 'POST', captura, equipo)).status, 201);
     const registros = (await obtenerDetalle()).mediciones;

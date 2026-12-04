@@ -18,11 +18,12 @@ declare global {
   }
 }
 
-export const verificarToken = (
+function autenticar(
   req: Request,
   res: Response,
   next: NextFunction,
-): void => {
+  estadoTokenInvalido: 401 | 403,
+): void {
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -47,6 +48,14 @@ export const verificarToken = (
     req.usuario = decoded;
     next();
   } catch (error) {
-    res.status(403).json({ error: 'Token inválido o expirado.' });
+    res.status(estadoTokenInvalido).json({ error: 'Token inválido o expirado.' });
   }
-};
+}
+export function verificarToken(req: Request, res: Response, next: NextFunction) {
+  autenticar(req, res, next, 403);
+}
+
+export function verificarSesionUci(req: Request, res: Response, next: NextFunction) {
+  res.set('Cache-Control', 'no-store');
+  autenticar(req, res, next, 401);
+}

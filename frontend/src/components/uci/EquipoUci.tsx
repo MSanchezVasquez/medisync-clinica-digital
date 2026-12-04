@@ -69,10 +69,14 @@ export function MonitorUci({
   const dibujoRef = useRef<typeof dibujo | null>(null);
   useEffect(() => {
     dibujoRef.current = dibujo;
-    return () => { dibujoRef.current = null; dibujo.textura.dispose(); };
+    return () => {
+      dibujoRef.current = null;
+      dibujo.textura.dispose();
+    };
   }, [dibujo]);
 
   const anterior = useRef(-1);
+  const ultimaPantalla = useRef('');
   const momentoResultado = useRef<number | undefined>(undefined);
   const { ingreso, lectura, senal, numero } = cama;
   const fija = ingreso?.mediciones[0];
@@ -94,6 +98,29 @@ export function MonitorUci({
         : suavizar((tiempo - momentoResultado.current) / 0.34);
     const frame = dibujoRef.current;
     if (!frame) return;
+    const lecturaFresca = vivo?.timestamp ?? fija?.tomadaEn;
+    const paso = medicion?.transcurrido ?? 0;
+    const estabilizadas = etapaMidiendo
+      ? Number(paso >= tiemposUci.temperatura) + Number(paso >= tiemposUci.oxigenoPulso)
+      : 2;
+    const firma = [
+      numero,
+      activo,
+      pendiente,
+      ingreso?.id,
+      ingreso?.triaje.nombreCompleto,
+      ingreso?.triaje.edad,
+      ingreso?.triaje.dni,
+      senal,
+      fase,
+      lecturaFresca,
+      resultado?.id,
+      estabilizadas,
+    ].join('|');
+    const animada =
+      !suave && activo && ((signos && (senal === 'ACTIVA' || etapaMidiendo)) || giro < 1);
+    if (!animada && ultimaPantalla.current === firma) return;
+    ultimaPantalla.current = firma;
     const ctx = frame.ctx;
     ctx.fillStyle = '#101d22';
     ctx.fillRect(0, 0, 1024, 512);
@@ -198,7 +225,7 @@ export function MonitorUci({
 export function InstrumentalUci() {
   return (
     <group>
-      <group position={[1.41, 0, -1.58]}>
+      <group position={[1.91, 0, -1.47]}>
         <BarraUci pos={[0, 1.13, 0]} alto={2.15} />
         <BarraUci pos={[0, 0.11, 0]} alto={0.22} radio={0.16} color="#587074" />
         <CajaUci pos={[0, 2.15, 0]} tam={[0.36, 0.034, 0.044]} color="#acbcbb" />

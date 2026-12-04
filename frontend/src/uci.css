@@ -384,3 +384,38 @@
   max-height: 29dvh;
   overflow-y: auto;
 }
+
+.uci-enlace {
+  color: #08736f;
+  font-size: 0.73rem;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.14rem;
+}
+.dark .uci-enlace {
+  color: #7de6da;
+}
+.uci-visor {
+  position: absolute;
+  z-index: 3;
+  top: 0.55rem;
+  right: 0.55rem;
+  cursor: pointer;
+  color: #fff;
+  background: #132630e8;
+  border: 1px solid #66808b;
+  border-radius: 0.5rem;
+  padding: 0.36rem;
+}
+
+.uci-canvas {
+  position: absolute;
+  inset: 0;
+}
+.uci-canvas[data-uci-3d='cargando'] > div {
+  opacity: 0;
+}
+.uci-canvas > .uci-fallback {
+  position: absolute;
+  inset: 0;
+}

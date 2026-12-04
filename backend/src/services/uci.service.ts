@@ -158,7 +158,7 @@ export async function recibirLecturaUci(entrada: unknown) {
   const { dispositivoId, ingresoId, timestamp } = entrada as SignosUci & Record<string, unknown>;
   const fecha = typeof timestamp === 'string' ? Date.parse(timestamp) : NaN;
   if (typeof ingresoId !== 'string' || typeof dispositivoId !== 'string' ||
-      !Number.isFinite(fecha) || fecha > Date.now()) throw new ErrorUci(400, 'Identificador u hora de muestra inválidos.');
+      !Number.isFinite(fecha) || fecha > Date.now() + 2000) throw new ErrorUci(400, 'Identificador u hora de muestra inválidos.');
   const { pulso, temperatura, spo2 } = entrada;
   const muestra = { ingresoId, timestamp: new Date(fecha).toISOString(), pulso, temperatura, spo2 };
 

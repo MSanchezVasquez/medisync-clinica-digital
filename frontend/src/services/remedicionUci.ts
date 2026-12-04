@@ -14,7 +14,7 @@ export const tiemposUci = {
   colocacion: 5300,
   temperatura: 8300,
   oxigenoPulso: 13_300,
-  resultado: 1800,
+  resultado: 3600,
   regreso: 3800,
 };
 export const faseTexto: Record<FaseUci, string> = {

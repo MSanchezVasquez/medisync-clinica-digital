@@ -30,7 +30,7 @@ function Manta({ ancho, largo, capa, suave }: Cobija & { suave: boolean }) {
       const u = x / ancho;
       const v = y / largo;
       const piernas = Math.exp(-((Math.abs(u) - 0.145) ** 2) / 0.018);
-      const pies = Math.exp(-((v + 0.38) ** 2) / 0.008) * 0.123;
+      const pies = Math.exp(-((v + 0.38) ** 2) / 0.008) * 0.149;
       const rodilla = Math.exp(-((v + 0.038) ** 2) / 0.025) * 0.05;
       const dobladillo = 0.06 * Math.pow(Math.abs(u) * 2, 6);
       const arrugas =
@@ -85,7 +85,7 @@ function Manta({ ancho, largo, capa, suave }: Cobija & { suave: boolean }) {
   return (
     <mesh
       ref={mesh}
-      position={[0, capa, 0.39]}
+      position={[0, capa, 0.44]}
       rotation={[-Math.PI / 2, 0, 0]}
       geometry={tela.geometria}
       material={tela.material}
@@ -120,7 +120,7 @@ export function PacienteEscena({
   return (
     <group>
       <group
-        position={[0, 0.894, offset]}
+        position={[0, 0.924, offset]}
         rotation={[-Math.PI / 2, 0, 0]}
         scale={[complexion * escala, escala, escala]}
       >
@@ -132,7 +132,7 @@ export function PacienteEscena({
           reposoUci={{ respaldo, variante: variacion(perfil.edad), quieto: suave }}
         />
       </group>
-      <Manta ancho={0.95 * complexion} largo={1.28 * escala} capa={0.92} suave={suave} />
+      <Manta ancho={0.95 * complexion} largo={1.48 * escala} capa={0.92} suave={suave} />
       {conectado && (
         <group position={[-0.315 * complexion, 0.995, -0.02]}>
           <CajaUci pos={[0, 0, 0]} tam={[0.057, 0.039, 0.065]} color="#e5e7d9" />
@@ -161,7 +161,7 @@ export function ColchonArticulado({ angulo }: { angulo: number }) {
       <group ref={respaldo} position={[0, 0.742, 0.018]}>
         <CajaUci pos={[0, 0, -0.66]} tam={[1.22, 0.24, 1.32]} color="#edf2e4" />
         <CajaUci pos={[0, -0.13, -0.66]} tam={[1.31, 0.065, 1.32]} color="#728c8f" />
-        <mesh position={[0, 0.153, -0.695]} scale={[0.37, 0.062, 0.224]} castShadow>
+        <mesh position={[0, 0.147, -0.695]} scale={[0.37, 0.041, 0.224]} castShadow>
           <sphereGeometry args={[1, 22, 12]} />
           <meshStandardMaterial color="#fff7e6" roughness={0.94} />
         </mesh>

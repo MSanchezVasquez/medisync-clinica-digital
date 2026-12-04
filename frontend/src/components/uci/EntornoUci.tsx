@@ -102,7 +102,7 @@ export function EntornoUci() {
           <CajaUci pos={[x + 0.15, 1.27, -4.758]} tam={[0.036, 0.045, 0.021]} color="#176846" />
           <CajaUci pos={[x + 0.32, 1.27, -4.758]} tam={[0.036, 0.045, 0.021]} color="#76896f" />
           {i < 3 && (
-            <group position={[x + 2.2, 0, -4.17]}>
+            <group position={[x + 2.2, 0, -4.32]}>
               <CajaUci pos={[0, 2.65, 0]} tam={[0.06, 0.07, 1.6]} color="#859a9a" />
               {Array.from({ length: 9 }, (_, pliegue) => (
                 <CajaUci

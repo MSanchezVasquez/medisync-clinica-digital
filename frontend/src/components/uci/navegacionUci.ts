@@ -4,6 +4,13 @@ export type RectanguloUci = { nombre: string; x: number; z: number; ancho: numbe
 export const centroCama = (n: number) => (n - 2.5) * 4.5;
 export const centroZ = -2.06;
 export const posicionPuesto: PuntoUci = [0, 0, 3.1];
+export const rutaRondaUci: PuntoUci[] = [
+  [7.63, 0, 2.15],
+  [8.46, 0, 2.15],
+  [8.46, 0, 3.14],
+  [7.63, 0, 3.14],
+  [7.63, 0, 2.15],
+];
 export const puertaUci: PuntoUci = [-8.98, 0, 3.48];
 export const lateralCama = (n: number) => centroCama(n) - 1.72;
 
@@ -15,7 +22,8 @@ export const obstaculosUci: RectanguloUci[] = [
     return [
       { nombre: 'cama ' + (i + 1), x, z: centroZ, ancho: 1.53, fondo: 3.01 },
       { nombre: 'instrumental ' + (i + 1), x: x + 1.1, z: -3.8, ancho: 0.92, fondo: 1.39 },
-      { nombre: 'cortina ' + (i + 1), x: x + 2.2, z: -4.2, ancho: 0.19, fondo: 1.63 },
+      { nombre: 'suero ' + (i + 1), x: x + 1.91, z: -3.53, ancho: 0.32, fondo: 0.32 },
+      { nombre: 'cortina ' + (i + 1), x: x + 2.2, z: -4.34, ancho: 0.19, fondo: 1.63 },
     ];
   }).flat(),
 ];

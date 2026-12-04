@@ -1,6 +1,6 @@
 
 import { Router, type Request, type Response, type Router as ExpressRouter } from 'express';
-import { verificarToken } from '../middlewares/auth.middleware.js';
+import { verificarSesionUci } from '../middlewares/auth.middleware.js';
 import { prisma } from '../lib/prisma.js';
 import { aceptarIngreso, anularMedicion, registrarMedicionManual, solicitarMedicion, detalleIngreso, egresarIngreso, ErrorUci, obtenerSala, proponerIngreso, salaDispositivo } from '../services/uci.service.js';
 
@@ -40,7 +40,7 @@ router.get('/sala', async (req, res, next) => {
     res.status(500).json({ error: 'No se pudo consultar la asignación de dispositivos.' });
   }
 });
-router.use(verificarToken);
+router.use(verificarSesionUci);
 router.get('/sala', responder(() => obtenerSala()));
 router.post('/ingresos', responder((req) => {
   if (typeof req.body?.triajeId !== 'string' || !req.body.triajeId.trim()) throw new ErrorUci(400, 'Indica el triaje de origen.');

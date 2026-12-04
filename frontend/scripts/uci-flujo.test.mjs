@@ -9,8 +9,8 @@ test('la re-medición recorre cada fase y mantiene el resultado hasta que vuelve
   assert.equal(faseEn(6200), 'MIDIENDO');
   assert.equal(faseEn(12000, 6000), 'MIDIENDO');
   assert.equal(faseEn(13400, 6000), 'RESULTADO');
-  assert.equal(faseEn(16000, 6000), 'REGRESANDO');
-  assert.equal(faseEn(19000, 6000), 'LISTO');
+  assert.equal(faseEn(17300, 6000), 'REGRESANDO');
+  assert.equal(faseEn(20900, 6000), 'LISTO');
 });
 
 test('la ausencia de señal deja la medición disponible para ingreso manual, y cancelar vuelve a reposo', () => {
