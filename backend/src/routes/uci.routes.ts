@@ -2,7 +2,9 @@
 import { Router, type Request, type Response, type Router as ExpressRouter } from 'express';
 import { verificarToken } from '../middlewares/auth.middleware.js';
 import { prisma } from '../lib/prisma.js';
-import { aceptarIngreso, detalleIngreso, egresarIngreso, ErrorUci, obtenerSala, proponerIngreso } from '../services/uci.service.js';
+import { aceptarIngreso, detalleIngreso, egresarIngreso, ErrorUci, obtenerSala, proponerIngreso, salaDispositivo } from '../services/uci.service.js';
+
+import { credencialUci } from '../services/telemetriaUci.service.js';
 
 const router: ExpressRouter = Router();
 type Accion = (req: Request, usuario: string) => Promise<unknown>;
@@ -29,6 +31,15 @@ function responder(accion: Accion, escritura = false, status = 200) {
   };
 }
 
+router.get('/sala', async (req, res, next) => {
+  if (!credencialUci(req.header('Authorization'))) return next();
+  res.set('Cache-Control', 'no-store');
+  try {
+    res.json(await salaDispositivo());
+  } catch {
+    res.status(500).json({ error: 'No se pudo consultar la asignación de dispositivos.' });
+  }
+});
 router.use(verificarToken);
 router.get('/sala', responder(() => obtenerSala()));
 router.post('/ingresos', responder((req) => {

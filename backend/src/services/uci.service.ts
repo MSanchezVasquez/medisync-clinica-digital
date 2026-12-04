@@ -1,16 +1,15 @@
 
 import { Prisma, type Triaje } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
+import { estadoTelemetria, guardarMuestra, limpiarMuestras, type SignosUci } from './telemetriaUci.service.js';
 
 export const capacidadUci = /^[1-4]$/.test(process.env.UCI_CAMAS ?? '') ? Number(process.env.UCI_CAMAS) : 4;
 export const camasUci = Array.from({ length: capacidadUci }, (_, i) => i + 1);
 export const dispositivoDeCama = (cama: number) => 'DISP-UCI-' + String(cama).padStart(2, '0');
-export const vigenciaMedicion = 15_000;
 
 export class ErrorUci extends Error {
   constructor(public readonly status: number, mensaje: string) { super(mensaje); }
 }
-export type SignosUci = { pulso: number; temperatura: number; spo2: number };
 const esNumero = (n: unknown, min: number, max: number): n is number =>
   typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
 export function signosValidos(entrada: unknown): entrada is SignosUci {
@@ -104,13 +103,15 @@ export async function aceptarIngreso(id: string, cama: unknown, usuario: string)
 }
 
 export async function egresarIngreso(id: string) {
-  return prisma.$transaction(async (tx) => {
+  const egresado = await prisma.$transaction(async (tx) => {
     const ingreso = await ingresoBloqueado(tx, id);
     if (ingreso.estado === 'EGRESADO') return ingreso;
     if (ingreso.estado !== 'EN_CAMA') throw new ErrorUci(409, 'Solo se puede egresar un paciente con cama asignada.');
     return tx.ingresoUci.update({ where: { id }, data: { estado: 'EGRESADO', cama: null, egresadoEn: new Date(),
       solicitudId: null, solicitadaEn: null, solicitadaPorId: null } });
   });
+  limpiarMuestras(id);
+  return egresado;
 }
 
 export async function obtenerSala() {
@@ -123,10 +124,11 @@ export async function obtenerSala() {
     .sort((a, b) => Number(b.triaje.urgencia === 'ALTA') - Number(a.triaje.urgencia === 'ALTA'));
   return {
     capacidad: capacidadUci, cola,
-    camas: camasUci.map((cama) => ({ numero: cama, dispositivoId: dispositivoDeCama(cama),
-      ingreso: ingresos.find((i) => i.estado === 'EN_CAMA' && i.cama === cama) ?? null,
-      lectura: null, senal: 'EN_ESPERA' as 'EN_ESPERA' | 'ACTIVA' | 'DESACTUALIZADA' | 'SIN_CONEXION',
-    })),
+    camas: camasUci.map((cama) => {
+      const ingreso = ingresos.find((i) => i.estado === 'EN_CAMA' && i.cama === cama);
+      return { numero: cama, dispositivoId: dispositivoDeCama(cama), ingreso: ingreso ?? null,
+        ...estadoTelemetria(ingreso) };
+    }),
   };
 }
 
@@ -136,4 +138,36 @@ export async function detalleIngreso(id: string) {
   });
   if (!ingreso) throw new ErrorUci(404, 'El ingreso no existe.');
   return ingreso;
+}
+
+export async function salaDispositivo() {
+  const activos = await prisma.ingresoUci.findMany({
+    where: { estado: 'EN_CAMA', cama: { in: camasUci } },
+    select: { id: true, cama: true, mediciones: { take: 1, orderBy: { tomadaEn: 'desc' },
+      select: { pulso: true, temperatura: true, spo2: true } } },
+  });
+  return { capacidad: capacidadUci, camas: activos.map((i) => ({
+    numero: i.cama!, dispositivoId: dispositivoDeCama(i.cama!), ingresoId: i.id,
+    ultimaMedicion: i.mediciones[0] ?? null,
+  })) };
+}
+
+export async function recibirLecturaUci(entrada: unknown) {
+  if (!signosValidos(entrada)) throw new ErrorUci(400, 'Lectura fuera del rango de entrada.');
+  const { dispositivoId, ingresoId, timestamp } = entrada as SignosUci & Record<string, unknown>;
+  const fecha = typeof timestamp === 'string' ? Date.parse(timestamp) : NaN;
+  if (typeof ingresoId !== 'string' || typeof dispositivoId !== 'string' ||
+      !Number.isFinite(fecha) || fecha > Date.now()) throw new ErrorUci(400, 'Identificador u hora de muestra inválidos.');
+  const { pulso, temperatura, spo2 } = entrada;
+  const muestra = { ingresoId, timestamp: new Date(fecha).toISOString(), pulso, temperatura, spo2 };
+
+  await prisma.$transaction(async (tx) => {
+    const ingreso = await ingresoBloqueado(tx, ingresoId);
+    if (ingreso.estado !== 'EN_CAMA' || ingreso.cama === null || !camasUci.includes(ingreso.cama) ||
+        dispositivoId !== dispositivoDeCama(ingreso.cama) || !ingreso.ingresadoEn ||
+        fecha < ingreso.ingresadoEn.getTime()) {
+      throw new ErrorUci(409, 'La lectura no pertenece al ingreso activo de ese dispositivo.');
+    }
+  });
+  guardarMuestra(muestra);
 }
