@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Prisma, type IngresoUci, type Triaje } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { estadoTelemetria, guardarMuestra, limpiarMuestras, type SignosUci, vigenciaMedicion } from './telemetriaUci.service.js';
+import { variarMedicion } from './mediciones.service.js';
 
 export const capacidadUci = /^[1-4]$/.test(process.env.UCI_CAMAS ?? '') ? Number(process.env.UCI_CAMAS) : 4;
 export const camasUci = Array.from({ length: capacidadUci }, (_, i) => i + 1);
@@ -79,28 +80,44 @@ export async function proponerIngreso(triajeId: string) {
 }
 
 export async function aceptarIngreso(id: string, cama: unknown, usuario: string) {
-  if (typeof cama !== 'number' || !camasUci.includes(cama)) throw new ErrorUci(400, 'Selecciona una cama habilitada.');
-  try {
-    return await prisma.$transaction(async (tx) => {
+  const automatica = cama === undefined;
+  const camaIndicada = typeof cama === 'number' && camasUci.includes(cama) ? cama : undefined;
+  if (!automatica && camaIndicada === undefined) throw new ErrorUci(400, 'Selecciona una cama habilitada.');
+  for (let intento = 0; intento < capacidadUci; intento++) {
+    try {
+      return await prisma.$transaction(async (tx) => {
       const referencia = await tx.ingresoUci.findUnique({ where: { id }, select: { triajeId: true } });
       if (!referencia) throw new ErrorUci(404, 'El ingreso no existe.');
       await bloquearTriaje(tx, referencia.triajeId);
       const ingreso = await ingresoBloqueado(tx, id);
-      if (ingreso.estado === 'EN_CAMA' && ingreso.cama === cama) return ingreso;
+      if (ingreso.estado === 'EN_CAMA' && (automatica || ingreso.cama === camaIndicada)) return ingreso;
       if (ingreso.estado !== 'PENDIENTE') throw new ErrorUci(409, 'El ingreso ya fue atendido.');
-      if (await tx.ingresoUci.findFirst({ where: { estado: 'EN_CAMA', cama }, select: { id: true } }))
-        throw new ErrorUci(409, 'La cama está ocupada. Selecciona otra.');
       if (ingreso.pacienteDni && await tx.ingresoUci.findFirst({
         where: { pacienteDni: ingreso.pacienteDni, estado: 'EN_CAMA' }, select: { id: true },
       })) throw new ErrorUci(409, 'El paciente ya tiene una cama asignada.');
+      const ocupadas = await tx.ingresoUci.findMany({ where: { estado: 'EN_CAMA' }, select: { cama: true } });
+      const bloqueadas = new Set(ocupadas.map((ocupada) => ocupada.cama));
+      const destino = automatica ? camasUci.find((n) => !bloqueadas.has(n)) : camaIndicada;
+      if (destino === undefined) throw new ErrorUci(409, 'Esperando cama. La sala está llena.');
+      if (bloqueadas.has(destino)) throw new ErrorUci(409, 'La cama está ocupada. Selecciona otra.');
       return tx.ingresoUci.update({ where: { id },
-        data: { estado: 'EN_CAMA', cama, ingresadoEn: new Date(), aceptadoPorId: usuario } });
-    });
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
-      throw new ErrorUci(409, 'La cama o el paciente se asignaron en otra operación. Actualiza la sala.');
-    throw error;
+        data: { estado: 'EN_CAMA', cama: destino, ingresadoEn: new Date(), aceptadoPorId: usuario } });
+      });
+    } catch (error) {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') throw error;
+      if (!automatica) throw new ErrorUci(409, 'La cama o el paciente se asignaron en otra operación. Actualiza la sala.');
+    }
   }
+  throw new ErrorUci(409, 'Las camas cambiaron durante la asignación. La solicitud sigue en la cola.');
+}
+
+export async function aceptarDesdeTriaje(triajeId: string, usuario: string) {
+  const ingreso = await prisma.ingresoUci.findFirst({
+    where: { triajeId, estado: { in: ['PENDIENTE', 'EN_CAMA'] } }, select: { id: true },
+  });
+  if (!ingreso) throw new ErrorUci(404, 'El triaje no tiene un ingreso activo.');
+  await aceptarIngreso(ingreso.id, undefined, usuario);
+  return detalleIngreso(ingreso.id);
 }
 
 export async function egresarIngreso(id: string) {
@@ -141,7 +158,7 @@ export async function detalleIngreso(id: string) {
   return ingreso;
 }
 
-export async function salaDispositivo() {
+export async function salaDispositivo(emulador = false) {
   const activos = await prisma.ingresoUci.findMany({
     where: { estado: 'EN_CAMA', cama: { in: camasUci } },
     select: { id: true, cama: true, mediciones: { take: 1, orderBy: { tomadaEn: 'desc' },
@@ -150,17 +167,21 @@ export async function salaDispositivo() {
   return { capacidad: capacidadUci, camas: activos.map((i) => ({
     numero: i.cama!, dispositivoId: dispositivoDeCama(i.cama!), ingresoId: i.id,
     ultimaMedicion: i.mediciones[0] ?? null,
+    ...(emulador && i.mediciones[0] && {
+      muestra: { ...variarMedicion(i.mediciones[0]), timestamp: new Date().toISOString() },
+    }),
   })) };
 }
 
-export async function recibirLecturaUci(entrada: unknown) {
+export async function recibirLecturaUci(entrada: unknown, emulador = false) {
   if (!signosValidos(entrada)) throw new ErrorUci(400, 'Lectura fuera del rango de entrada.');
   const { dispositivoId, ingresoId, timestamp } = entrada as SignosUci & Record<string, unknown>;
   const fecha = typeof timestamp === 'string' ? Date.parse(timestamp) : NaN;
   if (typeof ingresoId !== 'string' || typeof dispositivoId !== 'string' ||
       !Number.isFinite(fecha) || fecha > Date.now() + 2000) throw new ErrorUci(400, 'Identificador u hora de muestra inválidos.');
   const { pulso, temperatura, spo2 } = entrada;
-  const muestra = { ingresoId, timestamp: new Date(fecha).toISOString(), pulso, temperatura, spo2 };
+  const muestra = { ingresoId, timestamp: new Date(fecha).toISOString(), pulso, temperatura, spo2,
+    origen: emulador ? 'AUTOMATICA' as const : 'SENSOR' as const };
 
   await prisma.$transaction(async (tx) => {
     const ingreso = await ingresoBloqueado(tx, ingresoId);

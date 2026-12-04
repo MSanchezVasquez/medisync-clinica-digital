@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 
 export type SignosUci = { pulso: number; temperatura: number; spo2: number };
-export type TelemetriaUci = SignosUci & { ingresoId: string; timestamp: string };
+export type TelemetriaUci = SignosUci & { ingresoId: string; timestamp: string; origen: 'SENSOR' | 'AUTOMATICA' };
 type Senal = 'EN_ESPERA' | 'ACTIVA' | 'DESACTUALIZADA' | 'SIN_CONEXION';
 
 const muestras = new Map<string, TelemetriaUci[]>();
@@ -19,7 +19,9 @@ export function credencialUci(authorization?: string) {
   const token = authorization?.match(/^Bearer (\S+)$/i)?.[1];
   if (!token) return null;
   if (coincide(token, process.env.IOT_UCI_TOKEN)) return 'EQUIPO';
-  if (process.env.NODE_ENV === 'test' && process.env.UCI_PERMITIR_EMULADOR === '1' &&
+  const local = process.env.NODE_ENV === 'test' || (process.env.NODE_ENV !== 'production' &&
+    ['localhost', '127.0.0.1', '::1'].includes(process.env.MEDISYNC_API_HOST ?? ''));
+  if (local && process.env.UCI_PERMITIR_EMULADOR === '1' &&
       coincide(token, process.env.UCI_EMULADOR_TOKEN)) return 'EMULADOR';
   return null;
 }

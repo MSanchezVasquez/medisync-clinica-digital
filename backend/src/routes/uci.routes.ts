@@ -2,7 +2,7 @@
 import { Router, type Request, type Response, type Router as ExpressRouter } from 'express';
 import { verificarSesionUci } from '../middlewares/auth.middleware.js';
 import { prisma } from '../lib/prisma.js';
-import { aceptarIngreso, anularMedicion, registrarMedicionManual, solicitarMedicion, detalleIngreso, egresarIngreso, ErrorUci, obtenerSala, proponerIngreso, salaDispositivo } from '../services/uci.service.js';
+import { aceptarDesdeTriaje, aceptarIngreso, anularMedicion, registrarMedicionManual, solicitarMedicion, detalleIngreso, egresarIngreso, ErrorUci, obtenerSala, proponerIngreso, salaDispositivo } from '../services/uci.service.js';
 
 import { credencialUci } from '../services/telemetriaUci.service.js';
 
@@ -32,10 +32,11 @@ function responder(accion: Accion, escritura = false, status = 200) {
 }
 
 router.get('/sala', async (req, res, next) => {
-  if (!credencialUci(req.header('Authorization'))) return next();
+  const credencial = credencialUci(req.header('Authorization'));
+  if (!credencial) return next();
   res.set('Cache-Control', 'no-store');
   try {
-    res.json(await salaDispositivo());
+    res.json(await salaDispositivo(credencial === 'EMULADOR'));
   } catch {
     res.status(500).json({ error: 'No se pudo consultar la asignación de dispositivos.' });
   }
@@ -47,6 +48,7 @@ router.post('/ingresos', responder((req) => {
   return proponerIngreso(req.body.triajeId);
 }, true, 201));
 router.get('/ingresos/:id', responder((req) => detalleIngreso(String(req.params.id))));
+router.patch('/ingresos/desde-triaje/:id', responder((req, usuario) => aceptarDesdeTriaje(String(req.params.id), usuario), true));
 router.patch('/ingresos/:id/aceptar', responder((req, usuario) => aceptarIngreso(String(req.params.id), req.body?.cama, usuario), true));
 router.patch('/ingresos/:id/egresar', responder((req) => egresarIngreso(String(req.params.id)), true));
 
