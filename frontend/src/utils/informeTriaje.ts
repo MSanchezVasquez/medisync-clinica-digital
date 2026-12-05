@@ -3,9 +3,9 @@ import { jsPDF } from 'jspdf';
 export type DatosInformeTriaje = {
   nombreCompleto: string;
   dni: string;
-  edad: number;
-  peso: number;
-  altura: number;
+  edad: number | null;
+  peso: number | null;
+  altura: number | null;
   sintomas: string;
   urgencia: 'ALTA' | 'MEDIA' | 'BAJA' | 'NULA';
   especialidad: string;
@@ -30,10 +30,10 @@ export const descargarInformeTriaje = (t: DatosInformeTriaje) => {
   pdf.setFontSize(10.5);
   pdf.text(`Nombre: ${t.nombreCompleto}`, 16, 60);
   pdf.text(`DNI: ${t.dni || 'Sin registrar'}`, 16, 68);
-  pdf.text(`Edad: ${t.edad} anos`, 16, 76);
+  pdf.text(`Edad: ${t.edad == null ? 'Sin registrar' : t.edad + ' años'}`, 16, 76);
   pdf.text(`Fecha: ${new Date(t.creadoEn).toLocaleString('es-PE')}`, 105, 60);
-  pdf.text(`Peso: ${t.peso} kg`, 105, 68);
-  pdf.text(`Altura: ${t.altura} cm`, 105, 76);
+  pdf.text(`Peso: ${t.peso == null ? 'Sin registrar' : t.peso + ' kg'}`, 105, 68);
+  pdf.text(`Altura: ${t.altura == null ? 'Sin registrar' : t.altura + ' cm'}`, 105, 76);
   const seccion = (titulo: string, contenido: string, y: number) => {
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(12);

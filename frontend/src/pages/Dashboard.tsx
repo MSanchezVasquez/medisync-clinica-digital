@@ -324,7 +324,7 @@ export const Dashboard = () => {
                       </div>
                       <p className="text-sm text-slate-500 mt-1">
                         DNI {t.dni || 'sin registrar'} ·{' '}
-                        {t.edad ? `${t.edad} años` : 'Edad no reg.'} ·{' '}
+                        {t.edad != null ? `${t.edad} años` : 'Edad no reg.'} ·{' '}
                         {t.peso ? `${t.peso} kg` : 'Peso no reg.'}
                       </p>
                       <p className="text-sm text-slate-500">
@@ -369,9 +369,9 @@ export const Dashboard = () => {
                                 ? `WhatsApp: ${t.telefono.replace('@lid', '')}`
                                 : 'Paciente'),
                             dni: t.dni || 'Sin registrar',
-                            edad: t.edad ?? 0,
-                            peso: t.peso ?? 0,
-                            altura: t.altura ?? 0,
+                            edad: t.edad ?? null,
+                            peso: t.peso ?? null,
+                            altura: t.altura ?? null,
                             sintomas: t.sintomas,
                             urgencia:
                               t.urgencia === 'ALTA' ||
