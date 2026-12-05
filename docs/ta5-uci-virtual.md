@@ -18,6 +18,8 @@ La aplicación local está en `http://127.0.0.1:5192/uci-virtual`. Para iniciar 
 
 La migración `20261204050000_rellenar_uci` lleva a la cola los triajes **ALTA** de las últimas 24 horas que carecen de ingreso. Conserva las mediciones históricas válidas y los egresos. Los registros de ejemplo históricos quedan excluidos. La migración de relleno usa PostgreSQL 16 o posterior.
 
+El historial y la ficha individual pueden leer registros de versiones previas del esquema. Si faltan columnas, se muestran los campos que ya existían en la base. En Render, verifica que el `DATABASE_URL` del backend apunte al proyecto y esquema correctos de Supabase. Ejecuta `pnpm exec prisma migrate status` desde el backend para revisar el estado. En una base administrada por Prisma con migraciones pendientes, ejecuta `pnpm exec prisma migrate deploy` con esa misma conexión para habilitar las mediciones y los ingresos de UCI.
+
 El puente consulta `GET /api/uci/sala` con la credencial de dispositivo y publica en `POST /api/sensores` con `ingresoId`, dispositivo, hora y signos. La API exige que la cama y el ingreso sigan asociados. La señal pasa a desactualizada a los 15 s y a sin conexión a los 45 s. Las lecturas de señal se conservan en memoria hasta 30 muestras por ingreso. Las capturas de ingreso y de enfermería se guardan en PostgreSQL.
 
 | Variable | Uso |

@@ -24,13 +24,16 @@ type Triaje = {
   fecha?: string;
 };
 
+type Metricas = { pacientesHoy: number; urgenciasAltas: number };
+
 export const Dashboard = () => {
   const navigate = useNavigate();
-  const [metricas, setMetricas] = useState({ pacientesHoy: 0, urgenciasAltas: 0 });
+  const [metricas, setMetricas] = useState<Metricas>();
   const [sala, setSala] = useState<SalaUci>();
   const [proponiendo, setProponiendo] = useState<string>();
   const [historial, setHistorial] = useState<Triaje[]>([]);
   const [cargando, setCargando] = useState(true);
+  const [errorHistorial, setErrorHistorial] = useState(false);
   const [estadoIA, setEstadoIA] = useState<'Comprobando' | 'Activo' | 'No disponible'>(
     'Comprobando'
   );
@@ -51,11 +54,17 @@ export const Dashboard = () => {
       Authorization: `Bearer ${token}`,
     };
 
+    setCargando(true);
+    setErrorHistorial(false);
     try {
-      // 1. Cargar historial de triajes protegidos
-      const rh = await fetch(`${API}/triajes`, { headers: authHeaders });
+      const [resultadoHistorial, resultadoMetricas] = await Promise.allSettled([
+        fetch(`${API}/triajes`, { headers: authHeaders, cache: 'no-store' }),
+        fetch(`${API}/triajes/dashboard`, { headers: authHeaders, cache: 'no-store' }),
+      ]);
+      const rh = resultadoHistorial.status === 'fulfilled' ? resultadoHistorial.value : undefined;
+      const rm = resultadoMetricas.status === 'fulfilled' ? resultadoMetricas.value : undefined;
 
-      if (rh.status === 401 || rh.status === 403) {
+      if (rh?.status === 401 || rh?.status === 403) {
         localStorage.removeItem('medisync_token');
         localStorage.removeItem('medisync_user');
         toast.error('Sesión vencida. Ingrese nuevamente.');
@@ -63,30 +72,18 @@ export const Dashboard = () => {
         return;
       }
 
-      if (!rh.ok) throw new Error('Error al obtener triajes');
-      const triajesData: Triaje[] = await rh.json();
-      setHistorial(triajesData);
+      const [triajes, resumen] = await Promise.all([
+        rh?.ok ? rh.json().catch(() => null) : null,
+        rm?.ok ? rm.json().catch(() => null) : null,
+      ]);
+      if (Array.isArray(triajes)) setHistorial(triajes);
+      else setErrorHistorial(true);
 
-      // 2. Cargar métricas
-      try {
-        const rm = await fetch(`${API}/triajes/dashboard`, { headers: authHeaders });
-        if (rm.ok) {
-          setMetricas(await rm.json());
-        } else {
-          setMetricas({
-            pacientesHoy: triajesData.length,
-            urgenciasAltas: triajesData.filter((t) => t.urgencia === 'ALTA').length,
-          });
-        }
-      } catch {
-        setMetricas({
-          pacientesHoy: triajesData.length,
-          urgenciasAltas: triajesData.filter((t) => t.urgencia === 'ALTA').length,
-        });
-      }
-    } catch (error) {
-      console.error('Error cargando triajes:', error);
-      toast.error('No se pudo cargar el historial.');
+      setMetricas(
+        Number.isFinite(resumen?.pacientesHoy) && Number.isFinite(resumen?.urgenciasAltas)
+          ? resumen
+          : undefined
+      );
     } finally {
       setCargando(false);
     }
@@ -194,11 +191,11 @@ export const Dashboard = () => {
       <div className="grid md:grid-cols-3 gap-6">
         <div className={tarjeta}>
           <p className="text-sm text-slate-500">Pacientes hoy</p>
-          <p className="text-3xl font-bold mt-2">{metricas.pacientesHoy}</p>
+          <p className="text-3xl font-bold mt-2">{metricas?.pacientesHoy ?? '—'}</p>
         </div>
         <div className={tarjeta}>
           <p className="text-sm text-slate-500">Urgencias altas</p>
-          <p className="text-3xl font-bold mt-2 text-red-600">{metricas.urgenciasAltas}</p>
+          <p className="text-3xl font-bold mt-2 text-red-600">{metricas?.urgenciasAltas ?? '—'}</p>
         </div>
         <div className={tarjeta}>
           <p className="text-sm text-slate-500">Estado de IA</p>
@@ -278,10 +275,27 @@ export const Dashboard = () => {
           </p>
         </header>
 
-        {cargando ? (
+        {errorHistorial && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-6 dark:border-slate-800">
+            <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+              No se pudo cargar el historial de triajes.
+            </p>
+            <button
+              type="button"
+              onClick={() => void cargar()}
+              className="rounded-lg border border-teal-600 px-3 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50 dark:text-teal-100 dark:hover:bg-teal-950"
+            >
+              Volver a intentar
+            </button>
+          </div>
+        )}
+
+        {cargando && historial.length === 0 ? (
           <p className="p-6 text-slate-500">Cargando...</p>
         ) : historial.length === 0 ? (
-          <p className="p-8 text-center text-slate-500">Aún no hay triajes guardados.</p>
+          !errorHistorial && (
+            <p className="p-8 text-center text-slate-500">Aún no hay triajes guardados.</p>
+          )
         ) : (
           <div className="divide-y divide-slate-200 dark:divide-slate-800">
             {historial.map((t) => {
