@@ -1,6 +1,6 @@
 
 import { Router, type Request, type Response, type Router as ExpressRouter } from 'express';
-import type { Role } from '@prisma/client';
+import { Prisma, type Role } from '@prisma/client';
 import { verificarSesionUci } from '../middlewares/auth.middleware.js';
 import { prisma } from '../lib/prisma.js';
 import { aceptarDesdeTriaje, aceptarIngreso, anularMedicion, solicitarMedicion, detalleIngreso, egresarIngreso, ErrorUci, obtenerSala, proponerIngreso, salaDispositivo } from '../services/uci.service.js';
@@ -27,7 +27,13 @@ function responder(accion: Accion, roles?: readonly Role[], status = 200) {
       res.status(status).json(await accion(req, usuario.id));
     } catch (error) {
       if (error instanceof ErrorUci) res.status(error.status).json({ error: error.message });
-      else {
+      else if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        (error.code === 'P2021' || error.code === 'P2022')
+      ) {
+        console.error('Esquema de UCI incompleto:', error.code);
+        res.status(503).json({ error: 'Faltan migraciones de la base de datos de UCI.' });
+      } else {
         console.error('Error interno de UCI:', error instanceof Error ? error.name : 'Error');
         res.status(500).json({ error: 'No se pudo completar la operación en UCI.' });
       }

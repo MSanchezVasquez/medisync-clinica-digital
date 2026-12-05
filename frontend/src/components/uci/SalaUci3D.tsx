@@ -2,7 +2,6 @@ import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { NeutralToneMapping, PCFShadowMap } from 'three';
 import { createXRStore, useXRSessionModeSupported, XR, XROrigin } from '@react-three/xr';
-import type { CamaUci } from '../../services/uciApi';
 import { useAnimatedTraslado } from '../../hooks/useAnimatedTraslado';
 import { LimiteEscena } from './LimiteEscena';
 import { ArquitecturaUci, BastidorUci } from './ArquitecturaUci';
@@ -19,10 +18,17 @@ import {
   tiemposTraslado,
   type PuntoUci,
 } from './navegacionUci';
-import type { MedicionEscenaUci, TrasladoUci, VistaEscenaUci } from './tiposEscenaUci';
+import type {
+  CamaEscenaUci,
+  EstadoDatosSala,
+  MedicionEscenaUci,
+  TrasladoUci,
+  VistaEscenaUci,
+} from './tiposEscenaUci';
 
 type Props = {
-  camas: CamaUci[];
+  camas: CamaEscenaUci[];
+  estadoSala: EstadoDatosSala;
   numero: number;
   vista: VistaEscenaUci;
   suave: boolean;
@@ -35,6 +41,7 @@ const visor = createXRStore({ emulate: false, enterGrantedSession: false });
 
 function PlazaClinica({
   cama,
+  estadoSala,
   seleccionada,
   suave,
   movimiento,
@@ -42,7 +49,8 @@ function PlazaClinica({
   medicion,
   alElegir,
 }: {
-  cama: CamaUci;
+  cama: CamaEscenaUci;
+  estadoSala: EstadoDatosSala;
   seleccionada: boolean;
   suave: boolean;
   movimiento?: TrasladoUci;
@@ -91,6 +99,7 @@ function PlazaClinica({
         medicion={medicion}
         suave={suave}
         pendiente={conectando}
+        estadoSala={estadoSala}
       />
       {paciente && (
         <PacienteEscena
@@ -107,6 +116,7 @@ function PlazaClinica({
 
 function PlantaUci({
   camas,
+  estadoSala,
   numero,
   vista,
   suave,
@@ -150,6 +160,7 @@ function PlantaUci({
             <PlazaClinica
               key={cama.numero}
               cama={cama}
+              estadoSala={estadoSala}
               seleccionada={cama.numero === numero}
               suave={suave}
               movimiento={movimiento?.cama === cama.numero ? movimiento : undefined}

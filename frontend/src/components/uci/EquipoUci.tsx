@@ -9,10 +9,9 @@ import {
 } from 'three';
 import { cifra, constantes, dniParcial, formatoHora } from '../../services/presentacionUci';
 import { faseTexto, tiemposUci } from '../../services/remedicionUci';
-import type { CamaUci } from '../../services/uciApi';
 import { BarraUci, CajaUci } from './EntornoUci';
 import { suavizar } from './navegacionUci';
-import type { MedicionEscenaUci } from './tiposEscenaUci';
+import type { CamaEscenaUci, EstadoDatosSala, MedicionEscenaUci } from './tiposEscenaUci';
 
 const colores = ['#9de996', '#ffd795', '#84e4f4'];
 const avisos = {
@@ -45,11 +44,13 @@ export function MonitorUci({
   medicion,
   pendiente,
   suave,
+  estadoSala,
 }: {
-  cama: CamaUci;
+  cama: CamaEscenaUci;
   medicion?: MedicionEscenaUci;
   pendiente: boolean;
   suave: boolean;
+  estadoSala: EstadoDatosSala;
 }) {
   const gl = useThree((estado) => estado.gl);
   const dibujo = useMemo(() => {
@@ -87,6 +88,7 @@ export function MonitorUci({
   const vivo = lectura && (!fija || lectura.timestamp > fija.tomadaEn) ? lectura : null;
   const signos = fase === 'RESULTADO' && resultado ? resultado : (vivo ?? fija);
   const etapaMidiendo = fase === 'MIDIENDO' || fase === 'COLOCANDO_SENSORES';
+  const senalActiva = estadoSala === 'vigente' && senal === 'ACTIVA';
   useFrame(({ clock }) => {
     const tiempo = clock.elapsedTime;
     if (tiempo - anterior.current < 0.13 && anterior.current !== -1) return;
@@ -109,6 +111,7 @@ export function MonitorUci({
       activo,
       alta,
       pendiente,
+      estadoSala,
       ingreso?.id,
       ingreso?.triaje.nombreCompleto,
       ingreso?.triaje.edad,
@@ -119,8 +122,8 @@ export function MonitorUci({
       resultado?.id,
       estabilizadas,
     ].join('|');
-    const animada =
-      !suave && activo && ((signos && (senal === 'ACTIVA' || etapaMidiendo)) || giro < 1);
+    const graficar = estadoSala === 'vigente' && signos && (senalActiva || etapaMidiendo);
+    const animada = !suave && activo && (graficar || giro < 1);
     if (!animada && ultimaPantalla.current === firma) return;
     ultimaPantalla.current = firma;
     const ctx = frame.ctx;
@@ -133,17 +136,21 @@ export function MonitorUci({
     ctx.fillText('CAMA ' + String(numero).padStart(2, '0'), 51, 65);
     ctx.textAlign = 'right';
     ctx.font = '600 29px system-ui';
-    ctx.fillStyle = activo && (senal === 'ACTIVA' || alta) ? '#a1f0c4' : '#f9db99';
+    ctx.fillStyle = activo && (senalActiva || alta) ? '#a1f0c4' : '#f9db99';
     ctx.fillText(
-      pendiente
-        ? 'Conectando sensores'
-        : !activo
-          ? 'En espera'
-          : etapaMidiendo || fase === 'RESULTADO'
-            ? faseTexto[fase!]
-            : alta
-              ? 'Alta simulada'
-              : avisos[senal],
+      estadoSala === 'sin-datos'
+        ? 'Estado sin confirmar'
+        : estadoSala === 'desactualizada'
+          ? 'Últimos datos'
+          : pendiente
+            ? 'Conectando sensores'
+            : !activo
+              ? 'En espera'
+              : etapaMidiendo || fase === 'RESULTADO'
+                ? faseTexto[fase!]
+                : alta
+                  ? 'Alta simulada'
+                  : avisos[senal],
       971,
       63,
       665
@@ -153,7 +160,9 @@ export function MonitorUci({
     if (!activo) {
       ctx.fillStyle = '#d5e8ec';
       ctx.font = '700 68px system-ui';
-      ctx.fillText(pendiente ? 'Preparando cama' : 'Cama libre', 51, 256, 917);
+      const mensaje =
+        estadoSala !== 'vigente' ? 'Sin confirmar' : pendiente ? 'Preparando cama' : 'Cama libre';
+      ctx.fillText(mensaje, 51, 256, 917);
     } else {
       const paciente = ingreso.triaje;
       ctx.fillStyle = '#f2f5ec';
@@ -190,7 +199,7 @@ export function MonitorUci({
       ctx.strokeStyle = '#325057';
       ctx.lineWidth = 2;
       for (let x = 54; x < 977; x += 36) ctx.strokeRect(x, 373, 36, 70);
-      if (signos && (senal === 'ACTIVA' || etapaMidiendo))
+      if (graficar)
         trazo(
           ctx,
           signos.pulso,
@@ -217,7 +226,7 @@ export function MonitorUci({
       <CajaUci
         pos={[0.53, -0.342, 0.071]}
         tam={[0.045, 0.018, 0.018]}
-        color={senal === 'ACTIVA' ? '#47d294' : '#d0aa63'}
+        color={senalActiva ? '#47d294' : '#d0aa63'}
         brillo
       />
       <BarraUci pos={[0.49, -0.74, -0.28]} alto={1.15} radio={0.062} color="#a9bdb7" />

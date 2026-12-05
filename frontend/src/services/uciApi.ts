@@ -71,6 +71,25 @@ export async function uci<T>(ruta: string, opciones: RequestInit = {}): Promise<
   if (!res.ok) throw new ErrorUci(res.status, datos?.error || 'No se pudo consultar la UCI.');
   return datos as T;
 }
+
+export async function obtenerSalaUci(signal: AbortSignal): Promise<SalaUci> {
+  const solicitud = AbortSignal.any([signal, AbortSignal.timeout(12_000)]);
+  const datos = await uci<SalaUci | null>('/sala', { signal: solicitud });
+  solicitud.throwIfAborted();
+  if (
+    !datos ||
+    !Number.isInteger(datos.capacidad) ||
+    datos.capacidad < 1 ||
+    datos.capacidad > 4 ||
+    !Array.isArray(datos.camas) ||
+    datos.camas.length !== datos.capacidad ||
+    !datos.camas.every((cama, i) => cama?.numero === i + 1) ||
+    !Array.isArray(datos.cola)
+  ) {
+    throw new Error('El servidor no devolvió un estado válido de la sala.');
+  }
+  return datos;
+}
 export function perfilUci(): { id?: string; rol?: string } {
   try {
     return JSON.parse(localStorage.getItem('medisync_user') || '{}') ?? {};
@@ -85,5 +104,9 @@ export function permiteGestionarCamasUci(rol?: string) {
   return rol === 'ADMIN' || permiteGestionarUci(rol);
 }
 export function mensajeUci(error: unknown) {
+  if (error instanceof Error && error.name === 'TimeoutError') {
+    return 'La sala tardó demasiado en responder.';
+  }
+  if (error instanceof TypeError) return 'No se pudo conectar con el servidor de UCI.';
   return error instanceof Error ? error.message : 'No se pudo completar la operación.';
 }

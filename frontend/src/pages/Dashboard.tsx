@@ -4,7 +4,14 @@ import { toast } from 'sonner';
 import { leerConsulta, nombresEtapas, quitarCheckpoint } from '../services/triajeEstado';
 import { API } from '../services/api';
 import { rutaUciDesdeTriaje } from '../services/flujoTriajeUci';
-import { mensajeUci, perfilUci, permiteGestionarUci, uci, type SalaUci } from '../services/uciApi';
+import {
+  mensajeUci,
+  obtenerSalaUci,
+  perfilUci,
+  permiteGestionarUci,
+  uci,
+  type SalaUci,
+} from '../services/uciApi';
 import { descargarInformeTriaje } from '../utils/informeTriaje';
 
 type Triaje = {
@@ -109,7 +116,7 @@ export const Dashboard = () => {
     let siguiente = 0;
     async function consultar() {
       try {
-        const datos = await uci<SalaUci>('/sala', { signal: abort.signal });
+        const datos = await obtenerSalaUci(abort.signal);
         if (!abort.signal.aborted) setSala(datos);
       } catch {
         if (!abort.signal.aborted) setSala(undefined);

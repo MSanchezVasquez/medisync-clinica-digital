@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ErrorUci, mensajeUci, uci, type IngresoUci, type SalaUci } from '../services/uciApi';
+import {
+  ErrorUci,
+  mensajeUci,
+  obtenerSalaUci,
+  uci,
+  type IngresoUci,
+  type SalaUci,
+} from '../services/uciApi';
 
 export function useSesionUci() {
   const navegar = useNavigate();
@@ -29,7 +36,7 @@ export function useSalaUci() {
     let siguiente = 0;
     async function consultar() {
       try {
-        const datos = await uci<SalaUci>('/sala', { signal: aborto.signal });
+        const datos = await obtenerSalaUci(aborto.signal);
         if (aborto.signal.aborted) return;
         setSala(datos);
         setAvisoRed('');
