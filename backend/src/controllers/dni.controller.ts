@@ -1,87 +1,79 @@
-import { type Request, type Response } from 'express';
+import type { Request, Response } from 'express';
+import { prisma } from '../lib/prisma.js';
 
-const limpiarHtml = (valor: string): string =>
-  valor
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#039;|&apos;/gi, "'")
-    .replace(/\s+/g, ' ')
-    .trim();
+const urlProveedor = 'https://api.decolecta.com/v1/reniec/dni';
+const ingresoManual = 'Puedes ingresar el nombre del paciente manualmente.';
 
-export const consultarDni = async (
-  req: Request,
-  res: Response,
-): Promise<void> => {
-  const dni = typeof req.body.dni === 'string' ? req.body.dni.trim() : '';
+async function buscarEnHistorial(dni: string): Promise<string | undefined> {
+  try {
+    const registro = await prisma.triaje.findFirst({
+      where: { dni, nombreCompleto: { not: '' } },
+      orderBy: [{ fecha: 'desc' }, { id: 'desc' }],
+      select: { nombreCompleto: true },
+    });
+    return registro?.nombreCompleto?.trim();
+  } catch {
+    console.warn('Consulta de DNI: historial no disponible.');
+    return undefined;
+  }
+}
+
+function texto(valor: unknown): string {
+  return typeof valor === 'string' ? valor.trim() : '';
+}
+
+export async function consultarDni(req: Request, res: Response): Promise<void> {
+  res.set('Cache-Control', 'no-store');
+
+  const dni = texto(req.body?.dni);
   if (!/^\d{8}$/.test(dni)) {
-    res
-      .status(400)
-      .json({ error: 'El DNI debe contener exactamente 8 dígitos.' });
+    res.status(400).json({ error: 'El DNI debe contener exactamente 8 dígitos.' });
     return;
   }
+
+  const registrado = await buscarEnHistorial(dni);
+  if (registrado) {
+    res.json({ nombreCompleto: registrado });
+    return;
+  }
+
+  const token = process.env.DNI_API_TOKEN?.trim();
+  if (!token) {
+    res.status(503).json({ error: 'La consulta externa de DNI no está habilitada. ' + ingresoManual });
+    return;
+  }
+
   try {
-    const url = 'https://eldni.com/pe/buscar-datos-por-dni';
-    const headers = {
-      'User-Agent':
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36',
-      Accept: 'text/html,application/xhtml+xml',
-    };
-    const inicial = await fetch(url, { headers, signal: AbortSignal.timeout(5000) });
-    if (!inicial.ok) {
-      throw new Error('No se pudo iniciar sesión con el servicio de DNI.');
-    }
-    const formularioHtml = await inicial.text();
-    const token = formularioHtml.match(
-      /name=["']_token["'][^>]*value=["']([^"']+)["']/i,
-    )?.[1];
-    const cookies = inicial.headers
-      .getSetCookie()
-      .map((c) => c.split(';', 1)[0])
-      .filter(Boolean)
-      .join('; ');
-
-    if (!token || !cookies) {
-      throw new Error('Token o sesión no válidos.');
-    }
-
-    const formulario = new FormData();
-    formulario.append('dni', dni);
-    formulario.append('_token', token);
+    const url = new URL(urlProveedor);
+    url.searchParams.set('numero', dni);
     const respuesta = await fetch(url, {
-      method: 'POST',
-      headers: { ...headers, Referer: url, Cookie: cookies },
-      body: formulario,
+      headers: { Accept: 'application/json', Authorization: 'Bearer ' + token },
       signal: AbortSignal.timeout(5000),
+      redirect: 'error',
     });
 
-    if (!respuesta.ok) {
-      throw new Error('Error en la respuesta del servicio externo.');
-    }
-
-    const html = await respuesta.text();
-    let nombreCompleto = '';
-    for (const fila of html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
-      const columnas = [
-        ...fila[1]!.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi),
-      ].map((c) => limpiarHtml(c[1] ?? ''));
-      if (columnas.length >= 4 && columnas[0] === dni) {
-        nombreCompleto = [columnas[1], columnas[2], columnas[3]]
-          .filter(Boolean)
-          .join(' ');
-        break;
-      }
-    }
-
-    if (!nombreCompleto) {
-      res
-        .status(404)
-        .json({ error: 'No se encontraron datos para el DNI ingresado.' });
+    if (respuesta.status === 404) {
+      res.status(404).json({ error: 'No se encontraron datos para el DNI ingresado. ' + ingresoManual });
       return;
     }
+    if (!respuesta.ok) {
+      console.warn('Consulta de DNI: el proveedor devolvió HTTP', respuesta.status);
+      res.status(503).json({ error: 'La consulta de DNI no está disponible. ' + ingresoManual });
+      return;
+    }
+
+    const datos = await respuesta.json();
+    const nombreCompleto = [datos?.first_name, datos?.first_last_name, datos?.second_last_name]
+      .map(texto)
+      .filter(Boolean)
+      .join(' ') || texto(datos?.full_name);
+    if (datos?.document_number !== dni || !nombreCompleto) {
+      throw new Error('Respuesta inválida del proveedor');
+    }
+
     res.json({ nombreCompleto });
   } catch {
-    res.status(503).json({ error: 'No se pudo consultar el DNI. Escribe el nombre del paciente.' });
+    console.warn('Consulta de DNI: no se pudo obtener una respuesta válida del proveedor.');
+    res.status(503).json({ error: 'La consulta de DNI no está disponible. ' + ingresoManual });
   }
-};
+}

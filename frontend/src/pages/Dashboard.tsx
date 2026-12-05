@@ -4,7 +4,14 @@ import { toast } from 'sonner';
 import { leerConsulta, nombresEtapas, quitarCheckpoint } from '../services/triajeEstado';
 import { API } from '../services/api';
 import { rutaUciDesdeTriaje } from '../services/flujoTriajeUci';
-import { mensajeUci, perfilUci, permiteGestionarUci, uci, type SalaUci } from '../services/uciApi';
+import {
+  mensajeUci,
+  obtenerSalaUci,
+  perfilUci,
+  permiteGestionarUci,
+  uci,
+  type SalaUci,
+} from '../services/uciApi';
 import { descargarInformeTriaje } from '../utils/informeTriaje';
 
 type Triaje = {
@@ -109,7 +116,7 @@ export const Dashboard = () => {
     let siguiente = 0;
     async function consultar() {
       try {
-        const datos = await uci<SalaUci>('/sala', { signal: abort.signal });
+        const datos = await obtenerSalaUci(abort.signal);
         if (!abort.signal.aborted) setSala(datos);
       } catch {
         if (!abort.signal.aborted) setSala(undefined);
@@ -324,7 +331,7 @@ export const Dashboard = () => {
                       </div>
                       <p className="text-sm text-slate-500 mt-1">
                         DNI {t.dni || 'sin registrar'} ·{' '}
-                        {t.edad ? `${t.edad} años` : 'Edad no reg.'} ·{' '}
+                        {t.edad != null ? `${t.edad} años` : 'Edad no reg.'} ·{' '}
                         {t.peso ? `${t.peso} kg` : 'Peso no reg.'}
                       </p>
                       <p className="text-sm text-slate-500">
@@ -369,9 +376,9 @@ export const Dashboard = () => {
                                 ? `WhatsApp: ${t.telefono.replace('@lid', '')}`
                                 : 'Paciente'),
                             dni: t.dni || 'Sin registrar',
-                            edad: t.edad ?? 0,
-                            peso: t.peso ?? 0,
-                            altura: t.altura ?? 0,
+                            edad: t.edad ?? null,
+                            peso: t.peso ?? null,
+                            altura: t.altura ?? null,
                             sintomas: t.sintomas,
                             urgencia:
                               t.urgencia === 'ALTA' ||

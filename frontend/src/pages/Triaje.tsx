@@ -394,9 +394,9 @@ function ConsultaActiva({ registro, claveRuta }: { registro?: Registro; claveRut
     descargarInformeTriaje({
       nombreCompleto: paciente.nombreCompleto,
       dni,
-      edad: paciente.edad ?? 0,
-      peso: paciente.peso,
-      altura: paciente.altura,
+      edad: paciente.edad ?? null,
+      peso: paciente.peso ?? null,
+      altura: paciente.altura ?? null,
       sintomas,
       urgencia: resultado.urgencia,
       especialidad: resultado.especialidad,

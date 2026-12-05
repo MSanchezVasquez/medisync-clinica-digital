@@ -82,6 +82,9 @@
 .uci-camas button[data-estado='ocupada'] small {
   color: #97f3d4;
 }
+.uci-camas button:disabled {
+  cursor: default;
+}
 .uci-camas button[aria-pressed='true'],
 .uci-camara button[aria-pressed='true'] {
   background: #1d5b62;
@@ -269,6 +272,9 @@
   font-size: 0.81rem;
   padding: 0.45rem;
   margin: 0.35rem 0;
+}
+.uci-aviso .uci-boton {
+  margin-top: 0.4rem;
 }
 .uci-vacia {
   height: 100%;

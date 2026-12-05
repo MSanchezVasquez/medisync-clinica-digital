@@ -109,6 +109,8 @@ streamlit run streamlit/app.py
 
 En Inicio, abre **Nueva consulta**. Identifica a la persona por DNI y completa su edad. El backend genera una captura automática de peso, talla y signos para la consulta. Los valores se revelan durante la antropometría y la entrevista. La evaluación usa los síntomas confirmados y la captura completa del prototipo.
 
+**Consultar DNI** requiere una sesión activa y recupera el nombre del triaje más reciente con ese DNI. Para consultar un DNI que todavía no figura en el historial, configura `DNI_API_TOKEN` en las variables del backend en Render o en `backend/.env` para desarrollo. Guarda solo el token del proveedor. La consulta externa se puede habilitar con una cuenta autorizada. Si el servicio está desactivado o no encuentra el DNI, el formulario permite ingresar el nombre manualmente. [Documentación de la API de DNI](https://decolecta.gitbook.io/docs/servicios/integrations-2).
+
 Los triajes de urgencia alta llegan a la cola de UCI. Los de urgencia media requieren una propuesta del personal. **Continuar en la UCI** y **Confirmar ingreso** asignan la primera cama libre. El comando `pnpm --dir frontend run preview:local` compila y sirve la interfaz en el puerto 5192. Consulta la configuración de los equipos en la [guía de UCI](docs/ta5-uci-virtual.md).
 
 ## 🧪 Pruebas de Automatización e Integración
